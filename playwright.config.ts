@@ -16,7 +16,9 @@ export const E2E_STORE_ENV: Record<string, string> = {
   VELZA_UPLOAD_DIR: E2E_UPLOAD_DIR,
 };
 // The demo script signs in with passwords, so sign-in is on whatever .env.local says.
-const E2E_SERVER_ENV = { ...E2E_STORE_ENV, SIGN_IN: "on" };
+// NEXT_PUBLIC_SCAN_MOCK=1: the single scan screen (/scan) talks to its in-memory mock (tests/e2e/single-scan.spec.ts)
+// until /api/scan exists; no other screen reads it.
+const E2E_SERVER_ENV = { ...E2E_STORE_ENV, SIGN_IN: "on", NEXT_PUBLIC_SCAN_MOCK: "1" };
 
 export default defineConfig({
   testDir: "tests/e2e",

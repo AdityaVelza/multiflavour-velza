@@ -579,7 +579,7 @@ test.describe.serial("Velza demo script (9.1)", () => {
 
   test("11. shops sign themselves up: a distributor waits for Admin approval, a retailer under SS-1 works at once; the sign-in sees only its portal, changes its password", async ({ page }) => {
     /** Fill the public sign-up form (no session). */
-    const signup = async (type: "Distributor" | "Retailer", f: { name: string; contact: string; place: string; address: string; phone: string; supplier: string; password: string }) => {
+    const signup = async (type: "Distributor" | "Retailer", f: { name: string; contact: string; place: string; address: string; phone: string; pincode: string; password: string }) => {
       await page.context().clearCookies();
       await page.goto("/login");
       await page.getByRole("link", { name: "Create an account" }).click();
@@ -592,7 +592,10 @@ test.describe.serial("Velza demo script (9.1)", () => {
       await page.getByLabel("City", { exact: true }).fill("Pune");
       await page.getByLabel("State", { exact: true }).selectOption("Maharashtra");
       await page.getByLabel("Phone", { exact: true }).fill(f.phone);
-      await page.getByLabel("Supplied by").selectOption(f.supplier);
+      // "Supplied by" is no longer chosen: the server fills it from state + PIN (read-only box).
+      await page.getByLabel("PIN code").fill(f.pincode);
+      // Wait for the supplier lookup to finish (submitting earlier correctly asks the user to wait).
+      await expect(page.getByRole("status", { name: "Supplied by" })).toContainText(/\([A-Z]{2}-[A-Z]{2}-\d{3}\)/);
       await page.getByLabel("Password", { exact: true }).fill(f.password);
       await page.getByLabel("Repeat password").fill(f.password);
       await page.getByLabel(/I agree to the terms of use/).check();
@@ -605,7 +608,7 @@ test.describe.serial("Velza demo script (9.1)", () => {
     await expect(form.getByLabel("Tier", { exact: true }).locator("option")).toHaveText(["Choose…", "Manufacturer (MF…)", "Customs (Velza) (VW…)"]);
 
     // A Distributor signs up: it gets its ID at once but waits for approval.
-    await signup("Distributor", { name: "FC Road Distributors", contact: "Asha Patil", place: "FC Road", address: "Shop 12, FC Road", phone: "+91 98765 43210", supplier: "SS0001", password: "Fresh2026pass" });
+    await signup("Distributor", { name: "FC Road Distributors", contact: "Asha Patil", place: "FC Road", address: "Shop 12, FC Road", phone: "+91 98765 43210", pincode: "411004", password: "Fresh2026pass" });
     await expect(page.getByTestId("signup-login-id")).toHaveText("DB0003");
     await expect(page.getByTestId("signup-done")).toContainText("waiting for Velza approval");
     await page.goto("/login");
@@ -620,15 +623,16 @@ test.describe.serial("Velza demo script (9.1)", () => {
     await expect(page.getByText("FC Road Distributors (DB0003) approved")).toBeVisible();
     await expect(page.getByTestId("no-pending")).toBeVisible();
 
-    // A Retailer supplied directly by SS-1 signs up and can work at once.
-    await signup("Retailer", { name: "Camp Kirana", contact: "Ravi Shah", place: "Camp", address: "7 MG Road, Camp", phone: "+91 98765 43211", supplier: "SS0001", password: "Kirana2026pass" });
+    // A Retailer signs up and can work at once. Its supplier is no longer picked by the shop: the server
+    // assigns it from state + PIN (schema v12). With NEXT_PUBLIC_SCAN_MOCK=1 a Retailer gets DB0001 (DB-1).
+    await signup("Retailer", { name: "Camp Kirana", contact: "Ravi Shah", place: "Camp", address: "7 MG Road, Camp", phone: "+91 98765 43211", pincode: "411004", password: "Kirana2026pass" });
     await expect(page.getByTestId("signup-login-id")).toHaveText("RT0005");
     await expect(page.getByTestId("signup-done")).toContainText("You can sign in now");
-    // SS-1 can now supply it; DB-1 can't.
-    await as(page, "SS", "SS-1", "/dispatch");
-    await expect(page.getByLabel("Destination").locator("option", { hasText: "Camp Kirana" })).toHaveCount(1);
-    await expect(page.getByLabel("Destination").locator("option", { hasText: "FC Road Distributors" })).toHaveCount(1);
+    // DB-1 (the assigned supplier) can now supply it; SS-1 can't. The new distributor sits under SS-1.
     await as(page, "DB", "DB-1", "/dispatch");
+    await expect(page.getByLabel("Destination").locator("option", { hasText: "Camp Kirana" })).toHaveCount(1);
+    await as(page, "SS", "SS-1", "/dispatch");
+    await expect(page.getByLabel("Destination").locator("option", { hasText: "FC Road Distributors" })).toHaveCount(1);
     await expect(page.getByLabel("Destination").locator("option", { hasText: "Camp Kirana" })).toHaveCount(0);
 
     // The approved distributor signs in with the password it chose. Leave /dispatch first: its own data requests,
