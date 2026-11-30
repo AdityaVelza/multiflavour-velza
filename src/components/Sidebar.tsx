@@ -13,6 +13,7 @@ import { ROLE_LABELS } from "@/lib/core/types";
 import { MENU } from "@/lib/menu";
 import { VelzaSymbol } from "./brand";
 import {
+  IconBan,
   IconBell,
   IconBuilding,
   IconCircleSlash,
@@ -35,6 +36,7 @@ import {
   IconScanSearch,
   IconSearch,
   IconSliders,
+  IconTriangleAlert,
   IconTruck,
   IconUsers,
   IconWarehouse,
@@ -52,6 +54,11 @@ export const MENU_ICONS: Record<string, ComponentType<IconProps>> = {
   "/hq/alerts": IconBell,
   "/hq/batches": IconPackage,
   "/hq/scans": IconScan,
+  "/hq/quarantine": IconBan,
+  "/hq/scan-alerts": IconTriangleAlert,
+  "/hq/shipments": IconTruck,
+  "/hq/unaccounted": IconListChecks,
+  "/hq/territories": IconGlobe,
   "/admin/partners": IconBuilding,
   "/admin/users": IconKey,
   "/admin/devices": IconCpu,
@@ -63,6 +70,7 @@ export const MENU_ICONS: Record<string, ComponentType<IconProps>> = {
   "/operator/reprint": IconRotateCcw,
   "/operator/void": IconCircleSlash,
   "/qc/verify": IconListChecks,
+  "/scan": IconScan,
   "/receive": IconInbox,
   "/dispatch": IconTruck,
   "/open-lot": IconPackageOpen,
