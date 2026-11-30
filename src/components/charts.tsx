@@ -32,12 +32,13 @@ const compact = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}
  * Vertical bars with a y-axis, hairline gridlines, a value above each bar and a hover readout (DESIGN.md: calm
  * charcoal series, tabular mono figures). Bars grow in when first shown.
  */
-export function BarChart({ data, height = 256, label }: { data: Datum[]; height?: number; label: string }) {
+/** `fill`: grow to the height of the parent (e.g. a card stretched to match its neighbour), never below `height`. */
+export function BarChart({ data, height = 256, label, fill }: { data: Datum[]; height?: number; label: string; fill?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const { top, ticks } = niceScale(Math.max(0, ...data.map((d) => d.value)));
   return (
-    <figure className="min-w-0">
-      <div className="flex gap-2" style={{ height }}>
+    <figure className={cx("min-w-0", fill && "flex flex-1 flex-col")}>
+      <div className={cx("flex gap-2", fill && "flex-1")} style={fill ? { minHeight: height } : { height }}>
         {/* y-axis */}
         <div aria-hidden="true" className="flex w-9 shrink-0 flex-col-reverse justify-between pb-8 text-right font-mono text-[0.6875rem] text-subtle-foreground tabular">
           {ticks.map((t) => (
@@ -53,7 +54,7 @@ export function BarChart({ data, height = 256, label }: { data: Datum[]; height?
               <span key={t} className={cx("block h-px w-full", i === ticks.length - 1 ? "bg-line-strong" : "bg-line")} />
             ))}
           </div>
-          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 top-0 flex items-end gap-[clamp(8px,4%,48px)] px-2 sm:px-6">
+          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 top-0 flex items-end gap-[clamp(6px,2%,24px)] px-2 sm:px-4">
             {data.map((d, i) => {
               const pct = top ? (d.value / top) * 100 : 0;
               const h = Math.max(pct, d.value ? 1.5 : 0);
@@ -64,7 +65,7 @@ export function BarChart({ data, height = 256, label }: { data: Datum[]; height?
                   onMouseEnter={() => setHover(i)}
                   onMouseLeave={() => setHover(null)}
                 >
-                  <div className="relative mx-auto flex h-[calc(100%-2rem)] w-full max-w-14 items-end">
+                  <div className="relative mx-auto flex h-[calc(100%-2rem)] w-full max-w-9 items-end">
                     <span className="absolute inset-x-0 text-center font-mono text-xs font-semibold leading-4 text-foreground tabular" style={{ bottom: `calc(${h}% + 4px)` }}>
                       {fmt(d.value)}
                     </span>
@@ -81,7 +82,7 @@ export function BarChart({ data, height = 256, label }: { data: Datum[]; height?
                       transition={{ duration: 0.7, delay: i * 0.05, ease: EASE_OUT }}
                     />
                   </div>
-                  <span className={cx("mt-2 line-clamp-2 h-6 text-center text-[0.6875rem] font-medium leading-3 transition-colors sm:h-6 sm:text-xs sm:leading-3", hover === i ? "text-foreground" : "text-muted-foreground")} title={d.label}>
+                  <span className={cx("mt-2 line-clamp-2 h-6 text-center text-[0.625rem] font-medium leading-3 tracking-[-0.01em] transition-colors sm:text-[0.6875rem]", hover === i ? "text-foreground" : "text-muted-foreground")} title={d.label}>
                     {d.label}
                   </span>
                   {hover === i && (

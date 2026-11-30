@@ -2,6 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ActAsPicker, useDevUsers } from "@/components/ActAs";
+import { translator } from "@/lib/i18n";
+import { homeMessages } from "@/lib/i18n/home";
+
+const homeT = translator(homeMessages, "en");
 import { AuthShell } from "@/components/AuthShell";
 import { api, errorText } from "@/lib/client";
 import { Button, Field, Input, Notice } from "@/components/ui";
@@ -78,6 +82,12 @@ export default function LoginPage() {
           </a>
         </p>
         <p className="text-xs text-muted-foreground">Forgot your password, or at the plant? Ask Velza Admin.</p>
+        <p className="text-sm text-muted-foreground">
+          {homeT("fieldStaffLink")}{" "}
+          <a href="/check" data-testid="field-staff-check" className="font-semibold text-foreground underline underline-offset-2">
+            {homeT("fieldStaffLinkText")}
+          </a>
+        </p>
       </form>
     </AuthShell>
   );

@@ -413,21 +413,12 @@ test.describe.serial("Velza demo script (9.1)", () => {
 
   test("6b. Product details: Retailer-1 scans a pack → Mfg / Exp date, Batch No., from SS-1 and DB-1; SS-1 sees the chain up to itself; Retailer-2 sees nothing", async ({ page }) => {
     const pack = `${lots[0]}62`;
+    // Product details is no longer on the Retailer menu (UI change, 30 Nov 2026): the page is not part of its portal.
     await as(page, "RETAILER", "Retailer-1", "/details");
-    await expect(page.locator("nav")).toContainText("Product details");
-    await page.locator("#scan-input").fill(pack);
-    await page.locator("#scan-input").press("Enter");
-    const result = page.getByTestId("details-result");
-    await expect(result).toBeVisible();
-    await expect(page.getByTestId("came-from-ss")).toContainText("SS-1");
-    await expect(page.getByTestId("came-from-db")).toContainText("DB-1");
-    await expect(page.getByTestId("details-batch")).toHaveText(lots[0].slice(2, 8));
-    await expect(page.getByTestId("details-mfg")).not.toHaveText("—");
-    await expect(page.getByTestId("details-exp")).not.toHaveText("—");
-    await expect(result).toContainText("Pack 2 of");
-    await expect(page.getByTestId("details-chain").locator("li")).toHaveCount(5); // plant, warehouse, SS-1, DB-1, you
+    await expect(page.locator("nav")).not.toContainText("Product details");
+    await expect(page.getByText("This page is not part of the Retailer portal")).toBeVisible();
 
-    // SS-1: the same case, chain up to SS-1 only (never where it went after)
+    // SS-1 keeps Product details: the same case, chain up to SS-1 only (never where it went after)
     await as(page, "SS", "SS-1", "/details");
     await page.locator("#scan-input").fill(lots[0]);
     await page.locator("#scan-input").press("Enter");
@@ -436,8 +427,8 @@ test.describe.serial("Velza demo script (9.1)", () => {
     await expect(page.getByTestId("details-result")).not.toContainText("DB-1");
     await expect(page.getByTestId("details-result")).not.toContainText("Retailer-1");
 
-    // Retailer-2 never had it: answered like an unknown code
-    await as(page, "RETAILER", "Retailer-2", "/details");
+    // SS-2 never had it: answered like an unknown code
+    await as(page, "SS", "SS-2", "/details");
     await page.locator("#scan-input").fill(pack);
     await page.locator("#scan-input").press("Enter");
     await expect(page.getByTestId("details-error")).toContainText("Unknown code");

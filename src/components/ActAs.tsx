@@ -26,7 +26,8 @@ export function useDevUsers(): DevUser[] | null {
     api<{ signInRequired: boolean }>("/api/auth/mode")
       .then((m) => (m.signInRequired ? null : api<DevUser[]>("/api/auth/dev-users")))
       .then(
-        (u) => !cancelled && u && setUsers(u),
+        // Velza field staff have no sign-in any more (they use the public /check page).
+        (u) => !cancelled && u && setUsers(u.filter((x) => x.role !== "VELZA_FIELD")),
         () => undefined,
       );
     return () => {

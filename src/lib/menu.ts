@@ -40,16 +40,16 @@ export const MENU: Record<Role, MenuItem[]> = {
     { href: "/operator/reprint", label: "Reprint", description: "Reprint a damaged sticker (same code, reason logged)" },
     { href: "/operator/void", label: "Void lot", description: "Void an unpasted or misprinted lot" },
     stock,
-    details,
     damaged,
   ],
-  QC: [{ href: "/qc/verify", label: "Verify", description: "Scan a lot and each of its packs, then confirm" }, stock, details],
+  // Product details is not on the Manufacturer, Distributor or Retailer menus (UI change, 30 Nov 2026).
+  QC: [{ href: "/qc/verify", label: "Verify", description: "Scan a lot and each of its packs, then confirm" }, stock],
   // Customs (partner type WAREHOUSE) receives the plant's containers, clears them and supplies Super Stockists; it never opens lots.
   WAREHOUSE: [receive, { ...containers, description: "Containers from the plant: receive by scanning the number on Receive, then Mark cleared" }, dispatch, stock, details, damaged],
-  // A Super Stockist or Distributor may open a case or tray to dispatch its packs one by one to its Retailers.
-  SS: [receive, dispatch, openLot, stock, details, damaged, { href: "/my-partners", label: "My partners", description: "The distributors and retailers assigned to you and their stock" }],
-  DB: [scan, stock, details, damaged, { href: "/my-partners", label: "My retailers", description: "The retailers assigned to you and their stock" }],
-  RETAILER: [scan, stock, details, damaged],
+  // Super Stockist: no Open lot screen (the server opens a lot automatically when its packs move, schema v12).
+  SS: [receive, dispatch, stock, details, damaged, { href: "/my-partners", label: "My partners", description: "The distributors and retailers assigned to you and their stock" }],
+  DB: [scan, stock, damaged, { href: "/my-partners", label: "My retailers", description: "The retailers assigned to you and their stock" }],
+  RETAILER: [scan, stock, damaged],
   TRACE_OWNER: [
     { href: "/hq", label: "Dashboard", description: "Status counts, stock by location, in transit, alerts" },
     { href: "/hq/search", label: "Search code", description: "Status, location, parent/children and full timeline" },
@@ -64,9 +64,15 @@ export const MENU: Record<Role, MenuItem[]> = {
     { href: "/hq/scans", label: "Scan audit", description: "Every scan, success or failure" },
     { ...details, description: "Scan a code: the full chain with dates and invoices, holder, status, dates" },
   ],
-  // Velza field staff visit partners: scanning only views (it never receives); Take back sends stock to the warehouse.
-  VELZA_FIELD: [{ href: "/details", label: "Scan", description: "Scan a code: full chain, holder, status, dates; take stock back" }],
+  // Velza field staff have no portal and no sign-in: they use the public product check (/check → /t/<code>).
+  VELZA_FIELD: [],
 };
+
+/** Roles whose start screen is the big Receive / Dispatch choice. */
+export const RECEIVE_DISPATCH_HOME_ROLES: readonly Role[] = ["SS", "WAREHOUSE"];
+
+/** The public product check used by Velza field staff. */
+export const PUBLIC_CHECK_PATH = "/check";
 
 /** Pages every signed-in user may open, whatever the role. */
 export const COMMON_PATHS = ["/", "/account"];
