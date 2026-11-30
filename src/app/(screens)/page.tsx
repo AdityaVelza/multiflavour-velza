@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { Reveal, RevealItem } from "@/components/motion";
 import { MENU_ICONS } from "@/components/Sidebar";
 import { IconArrowRight, IconInbox, IconPackage, IconPackageOpen, IconWarehouse } from "@/components/icons";
@@ -8,7 +10,7 @@ import { useSession } from "@/components/session";
 import { Card, PageTitle, Stat } from "@/components/ui";
 import { useApi } from "@/components/useApi";
 import { ROLE_LABELS } from "@/lib/core/types";
-import { MENU } from "@/lib/menu";
+import { MENU, SCAN_HOME_ROLES } from "@/lib/menu";
 
 /** Same /api/stock response the My stock page reads (only the counts are shown here). */
 interface StockSummary {
@@ -18,10 +20,16 @@ interface StockSummary {
 
 export default function Home() {
   const { role, user, organisation } = useSession();
+  const router = useRouter();
+  // Distributors and Retailers start on the single scan screen (the scanner opens straight away).
+  const scanHome = !!role && SCAN_HOME_ROLES.includes(role);
+  useEffect(() => {
+    if (scanHome) router.replace("/scan");
+  }, [scanHome, router]);
   // Roles with a "My stock" page see their live stock figures at the top of the overview.
   const hasStock = !!role && MENU[role].some((m) => m.href === "/stock");
-  const { data: stock } = useApi<StockSummary>(hasStock ? "/api/stock" : null, { refreshOnChange: true });
-  if (!role || !user) return null;
+  const { data: stock } = useApi<StockSummary>(hasStock && !scanHome ? "/api/stock" : null, { refreshOnChange: true });
+  if (!role || !user || scanHome) return null;
 
   return (
     <>

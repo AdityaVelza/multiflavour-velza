@@ -33,6 +33,10 @@ interface Props {
   validate?: boolean;
   demoScreen?: DemoScreen;
   demoLotCode?: string;
+  /** Open the camera straight away on touch devices (phones, tablets); desktops keep the box ready for a USB scanner. */
+  autoStartCamera?: boolean;
+  /** 48px box and buttons for one-hand phone use (the DB/RT single scan screen). Other screens keep their size. */
+  large?: boolean;
 }
 
 const OTHER_FIELDS = "input, select, textarea, [contenteditable=true]";
@@ -44,11 +48,13 @@ const coarsePointer = () => typeof window !== "undefined" && window.matchMedia?.
  */
 let cameraWanted = false;
 
-export function ScanInput({ onScan, label = "Scan code", placeholder = "Scan or type a code, then Enter", disabled, validate = true, demoScreen, demoLotCode }: Props) {
+export function ScanInput({ onScan, label = "Scan code", placeholder = "Scan or type a code, then Enter", disabled, validate = true, demoScreen, demoLotCode, autoStartCamera, large }: Props) {
+  const big = large ? "min-h-12" : undefined;
   const ref = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [camera, setCameraState] = useState(cameraWanted);
+  // autoStartCamera: only when the screen opens (closing the camera afterwards is respected).
+  const [camera, setCameraState] = useState(() => cameraWanted || (!!autoStartCamera && !disabled && coarsePointer()));
   const setCamera = useCallback((next: boolean | ((c: boolean) => boolean)) => {
     setCameraState((c) => {
       const v = typeof next === "function" ? next(c) : next;
@@ -153,7 +159,7 @@ export function ScanInput({ onScan, label = "Scan code", placeholder = "Scan or 
           placeholder={placeholder}
           aria-describedby={formatError ? "scan-format-error" : undefined}
           aria-invalid={formatError ? true : undefined}
-          className="min-w-0 flex-1 basis-full scroll-mt-24 scroll-mb-40 font-mono text-base sm:basis-auto"
+          className={cx("min-w-0 flex-1 basis-full scroll-mt-24 scroll-mb-40 font-mono text-base sm:basis-auto", big)}
           onChange={(e) => {
             setValue(e.target.value);
             if (formatError) setFormatError(null);
@@ -175,11 +181,11 @@ export function ScanInput({ onScan, label = "Scan code", placeholder = "Scan or 
               setTimeout(() => !document.activeElement?.closest("#app-sidebar") && !document.activeElement?.matches(OTHER_FIELDS) && ref.current?.focus(), 0);
           }}
         />
-        <Button onClick={() => send("manual")} disabled={disabled || !value.trim()} loading={busy}>
+        <Button className={big} onClick={() => send("manual")} disabled={disabled || !value.trim()} loading={busy}>
           <IconScan size={17} />
           Scan
         </Button>
-        <Button variant="secondary" onClick={() => setCamera((c) => !c)} disabled={disabled} aria-pressed={camera} aria-controls="scan-camera">
+        <Button variant="secondary" className={big} onClick={() => setCamera((c) => !c)} disabled={disabled} aria-pressed={camera} aria-controls="scan-camera">
           {camera ? <IconX size={17} /> : <IconCamera size={17} />}
           {camera ? "Close camera" : "Use camera"}
         </Button>
