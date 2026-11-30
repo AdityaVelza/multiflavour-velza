@@ -13,6 +13,8 @@ interface Found {
   kind: "LOT" | "PACK";
   status: string;
   location: string;
+  /** Schema v12: the server's derived line ("At DB – DB-A, since 4:10 pm"); shown when present. */
+  statusLine?: string | null;
   quarantineReason: string | null;
   batch: { code: string; flavour: string; mfgDate: string; expiryDate: string; status: string; manufacturer: string } | null;
   parent: { code: string; status: string; lotType: string; location: string } | null;
@@ -63,6 +65,7 @@ function Details({ r, onOpen }: { r: Found; onOpen: (code: string) => void }) {
             <div>
               Status: <StatusBadge status={r.status} />
             </div>
+            {r.statusLine && <div data-testid="search-status-line" className="text-sm text-foreground-2">{r.statusLine}</div>}
             <div data-testid="search-location">Location: {r.location}</div>
             {r.quarantineReason && <div className="text-warning">Quarantine reason: {r.quarantineReason}</div>}
           </div>
