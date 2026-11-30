@@ -4,6 +4,7 @@
 import type {
   Batch,
   BatchCodePoolEntry,
+  BatchPlan,
   Container,
   ContainerStatus,
   Country,
@@ -78,6 +79,8 @@ export interface StoreTx {
   users: Repo<User>;
   devices: Repo<Device>;
   batchCodePool: Repo<BatchCodePoolEntry>;
+  /** Batches Velza Admin entered by hand (Admin → Batch code pools). */
+  batchPlans: Repo<BatchPlan>;
   batches: Repo<Batch>;
   printOrders: Repo<PrintOrder>;
   containers: Repo<Container>;
@@ -144,6 +147,8 @@ export interface DbSnapshot {
   users: User[];
   devices: Device[];
   batchCodePool: BatchCodePoolEntry[];
+  /** Batches entered by Velza Admin. Optional so data written before them still loads. */
+  batchPlans?: BatchPlan[];
   batches: Batch[];
   printOrders: PrintOrder[];
   containers: Container[];
@@ -169,6 +174,7 @@ export const COLLECTIONS = [
   "users",
   "devices",
   "batchCodePool",
+  "batchPlans",
   "batches",
   "printOrders",
   "containers",

@@ -18,18 +18,18 @@ import type { PrintOrder } from "@/lib/core/types";
 import { notifyDataChanged } from "@/lib/events";
 import { countLabel, lotRangeLabel } from "@/lib/format";
 
-const STEPS = ["How many batches?", "Flavour", "Dates", "Cases", "Trays", "Summary", "Print"] as const;
+const STEPS = ["Choose batches", "Cases", "Trays", "Summary", "Print"] as const;
 
-function isoDate(d: Date) {
-  return d.toISOString().slice(0, 10);
+/** A batch Velza Admin entered for this plant (Admin → Batch code pools); flavour and dates come with it. */
+interface PlanOption {
+  id: string;
+  code: string;
+  flavour: string;
+  mfgDate: string;
+  expiryDate: string;
 }
 
-function newBatch(): BatchInput {
-  const today = new Date();
-  const expiry = new Date(today);
-  expiry.setFullYear(expiry.getFullYear() + 1);
-  return { flavour: "", mfgDate: isoDate(today), expiryDate: isoDate(expiry), cases: 0, trays: 0 };
-}
+type ChosenBatch = BatchInput & { batchPlanId: string; code: string };
 
 function CountInput({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
   return (
@@ -114,11 +114,11 @@ function StepList({ steps, step }: { steps: readonly string[]; step: number }) {
 }
 
 function NewBatchesWizard() {
-  const { data, flavourName } = useSession();
+  const { flavourName } = useSession();
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const [count, setCount] = useState(1);
-  const [batches, setBatches] = useState<BatchInput[]>([newBatch()]);
+  const plans = useApi<{ plans: PlanOption[] }>("/api/print-orders/plans");
+  const [batches, setBatches] = useState<ChosenBatch[]>([]);
   const [plan, setPlan] = useState<PrintOrderPlanSummary | null>(null);
   const [maxLots, setMaxLots] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
@@ -129,14 +129,22 @@ function NewBatchesWizard() {
   // already saved instead of allocating again); changed batches get a new key.
   const [request, setRequest] = useState<{ key: string; body: string } | null>(null);
 
-  const flavours = (data?.flavours ?? []).filter((f) => f.active);
   const update = (i: number, patch: Partial<BatchInput>) => setBatches((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  const isChosen = (p: PlanOption) => batches.some((b) => b.batchPlanId === p.id);
+  const toggle = (p: PlanOption) =>
+    setBatches((bs) =>
+      bs.some((b) => b.batchPlanId === p.id)
+        ? bs.filter((b) => b.batchPlanId !== p.id)
+        : [...bs, { batchPlanId: p.id, code: p.code, flavour: p.flavour, mfgDate: p.mfgDate, expiryDate: p.expiryDate, cases: 0, trays: 0 }],
+    );
+  // What the server gets: the chosen batch (its flavour and dates are read from Admin's entry) plus the counts.
+  const body = () => batches.map(({ batchPlanId, flavour, mfgDate, expiryDate, cases, trays }) => ({ batchPlanId, flavour, mfgDate, expiryDate, cases, trays }));
 
   async function loadPreview() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ plan: PrintOrderPlanSummary; device: { offline: boolean }; maxLotsPerOrder: number }>("/api/print-orders", { body: { batches, preview: true, deviceId: thisPcId() } });
+      const r = await api<{ plan: PrintOrderPlanSummary; device: { offline: boolean }; maxLotsPerOrder: number }>("/api/print-orders", { body: { batches: body(), preview: true, deviceId: thisPcId() } });
       setPlan(r.plan);
       setMaxLots(r.maxLotsPerOrder);
       setOffline(r.device.offline);
@@ -150,12 +158,10 @@ function NewBatchesWizard() {
   async function next() {
     setError(null);
     if (step === 0) {
-      const n = Math.floor(count);
-      if (!(n >= 1 && n <= 20)) return setError("Enter between 1 and 20 batches");
-      setBatches((bs) => Array.from({ length: n }, (_, i) => bs[i] ?? newBatch()));
+      if (batches.length < 1) return setError("Choose at least one batch");
+      if (batches.length > 20) return setError("At most 20 batches per print order");
     }
-    if (step === 1 && batches.some((b) => !b.flavour)) return setError("Choose a flavour for every batch");
-    if (step === 4) await loadPreview();
+    if (step === 2) await loadPreview();
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   }
 
@@ -163,13 +169,15 @@ function NewBatchesWizard() {
     setBusy(true);
     setError(null);
     try {
-      const body = JSON.stringify(batches);
-      const idempotencyKey = request?.body === body ? request.key : crypto.randomUUID();
-      setRequest({ key: idempotencyKey, body });
-      const r = await api<{ printOrder: PrintOrder }>("/api/print-orders", { body: { batches, idempotencyKey, deviceId: thisPcId() } });
+      const sent = body();
+      const json = JSON.stringify(sent);
+      const idempotencyKey = request?.body === json ? request.key : crypto.randomUUID();
+      setRequest({ key: idempotencyKey, body: json });
+      const r = await api<{ printOrder: PrintOrder }>("/api/print-orders", { body: { batches: sent, idempotencyKey, deviceId: thisPcId() } });
       setCreated(r.printOrder);
       notifyDataChanged();
-      setStep(6);
+      setStep(4);
+      plans.reload();
     } catch (e) {
       setError(errorText(e));
       await loadPreview();
@@ -181,20 +189,20 @@ function NewBatchesWizard() {
   function restart() {
     setRequest(null);
     setStep(0);
-    setCount(1);
-    setBatches([newBatch()]);
+    setBatches([]);
     setPlan(null);
     setCreated(null);
     setError(null);
+    plans.reload();
   }
 
-  const perBatch = (render: (b: BatchInput, i: number) => ReactNode) => (
+  const perBatch = (render: (b: ChosenBatch, i: number) => ReactNode) => (
     <div className="space-y-3">
       {batches.map((b, i) => (
-        <div key={i} className="rounded-md border border-line bg-surface-2 p-3 sm:p-4">
+        <div key={b.batchPlanId} className="rounded-md border border-line bg-surface-2 p-3 sm:p-4">
           <div className="mb-2.5 text-sm font-bold text-foreground">
-            Batch {i + 1}
-            {b.flavour && <span className="font-normal text-muted-foreground"> · {flavourName(b.flavour)}</span>}
+            Batch <Code>{b.code}</Code>
+            <span className="font-normal text-muted-foreground"> · {flavourName(b.flavour)}</span>
           </div>
           {render(b, i)}
         </div>
@@ -208,49 +216,46 @@ function NewBatchesWizard() {
 
       <Card>
         {step === 0 && (
-          <Field label="How many batches do you want to create?" hint="One batch = one flavour with one manufacture date; it gets its own random batch code.">
-            <CountInput label="Number of batches" value={count} onChange={setCount} />
-          </Field>
+          <>
+            <h2 className="font-bold text-foreground">Which batches do you want to print?</h2>
+            <p className="mb-3 text-sm text-muted-foreground">Velza Admin added these batches for your plant. The flavour and dates come with each batch.</p>
+            {plans.loading && !plans.data ? (
+              <Loading />
+            ) : plans.error ? (
+              <Notice tone="error">{plans.error}</Notice>
+            ) : !plans.data?.plans.length ? (
+              <Notice tone="warn">No batches are ready for your plant. Ask Velza Admin to add a batch code (Admin → Batch code pools).</Notice>
+            ) : (
+              <Table head={["", "Batch no", "Flavour", "Mfg date", "Expiry date"]}>
+                {plans.data.plans.map((p) => {
+                  const on = isChosen(p);
+                  return (
+                    <tr key={p.id} onClick={() => toggle(p)} className={cx("h-12 cursor-pointer transition-colors duration-150 hover:bg-muted", on && "bg-brand-soft")}>
+                      <Td className="w-12">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          aria-label={`Batch ${p.code} ${flavourName(p.flavour)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggle(p)}
+                          className="h-6 w-6 cursor-pointer accent-primary"
+                        />
+                      </Td>
+                      <Td>
+                        <Code>{p.code}</Code>
+                      </Td>
+                      <Td>{flavourName(p.flavour)}</Td>
+                      <Td className="whitespace-nowrap">{p.mfgDate}</Td>
+                      <Td className="whitespace-nowrap">{p.expiryDate}</Td>
+                    </tr>
+                  );
+                })}
+              </Table>
+            )}
+          </>
         )}
 
         {step === 1 && (
-          <>
-            <h2 className="mb-3 font-bold text-foreground">Which flavour?</h2>
-            {perBatch((b, i) => (
-              <div className="flex flex-wrap gap-2">
-                {flavours.map((f) => (
-                  <button
-                    key={f.code}
-                    type="button"
-                    onClick={() => update(i, { flavour: f.code })}
-                    aria-pressed={b.flavour === f.code}
-                    className={b.flavour === f.code ? "inline-flex min-h-10 items-center gap-2 rounded-full border-2 border-primary bg-primary px-4 font-semibold text-primary-foreground transition-colors duration-150 [&_span]:text-primary-foreground/70" : "inline-flex min-h-10 items-center gap-2 rounded-full border border-line-strong bg-surface px-4 text-foreground-2 transition-colors duration-150 hover:border-foreground hover:text-foreground"}
-                  >
-                    {f.name} <span className="font-mono text-xs text-muted-foreground">{f.code}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </>
-        )}
-
-        {step === 2 && (
-          <>
-            <h2 className="mb-3 font-bold text-foreground">Manufacture and expiry dates</h2>
-            {perBatch((b, i) => (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Manufacture date">
-                  <Input type="date" aria-label={`Batch ${i + 1} manufacture date`} value={b.mfgDate} onChange={(e) => update(i, { mfgDate: e.target.value })} />
-                </Field>
-                <Field label="Expiry date">
-                  <Input type="date" aria-label={`Batch ${i + 1} expiry date`} value={b.expiryDate} onChange={(e) => update(i, { expiryDate: e.target.value })} />
-                </Field>
-              </div>
-            ))}
-          </>
-        )}
-
-        {step === 3 && (
           <>
             <h2 className="mb-3 font-bold text-foreground">How many Cases (4 packs × 6 cans)?</h2>
             {perBatch((b, i) => (
@@ -259,7 +264,7 @@ function NewBatchesWizard() {
           </>
         )}
 
-        {step === 4 && (
+        {step === 2 && (
           <>
             <h2 className="mb-3 font-bold text-foreground">How many Trays (6 packs × 4 cans)?</h2>
             {perBatch((b, i) => (
@@ -268,12 +273,12 @@ function NewBatchesWizard() {
           </>
         )}
 
-        {step === 5 && (
+        {step === 3 && (
           <>
             <h2 className="mb-3 font-bold text-foreground">Summary</h2>
             {offline && (
               <Notice tone="warn" className="mb-3">
-                Device is offline: batch codes come from the reserved pool and the order will be saved unsynced (it can be printed and verified, but not dispatched until synced).
+                Device is offline: the order will be saved unsynced (it can be printed and verified, but not dispatched until synced).
               </Notice>
             )}
             {plan ? (
@@ -336,7 +341,7 @@ function NewBatchesWizard() {
           </>
         )}
 
-        {step === 6 && created && (
+        {step === 4 && created && (
           <div className="space-y-3">
             <Notice tone="ok">
               Print order created: {created.stickerCount} stickers for batch{created.batchCodes.length > 1 ? "es" : ""} {created.batchCodes.join(", ")}
@@ -361,13 +366,13 @@ function NewBatchesWizard() {
           </Notice>
         )}
 
-        {step < 6 && (
+        {step < 4 && (
           <div className="mt-5 flex justify-between gap-2 border-t border-line pt-4">
             <Button variant="secondary" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0 || busy}>
               <IconArrowLeft size={17} />
               Back
             </Button>
-            {step < 5 ? (
+            {step < 3 ? (
               <Button onClick={next} loading={busy}>
                 Next
                 <IconArrowRight size={17} />

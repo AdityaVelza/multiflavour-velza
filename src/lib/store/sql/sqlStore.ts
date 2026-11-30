@@ -190,6 +190,24 @@ const SPECS = {
     order: "row_no",
     cols: T(["id", "id"], ["code", "batch_code"], ["deviceId", "device_id"], ["status", "status"], ["issuedAt", "issued_at", "ts"], ["usedAt", "used_at", "ts"]),
   },
+  batchPlans: {
+    table: "batch_plans",
+    key: "id",
+    order: "row_no",
+    cols: T(
+      ["id", "id"],
+      ["code", "batch_code"],
+      ["flavour", "flavour"],
+      ["mfgDate", "mfg_date", "date"],
+      ["expiryDate", "expiry_date", "date"],
+      ["manufacturerId", "manufacturer_id"],
+      ["status", "status"],
+      ["createdAt", "created_at", "ts"],
+      ["createdBy", "created_by"],
+      ["usedAt", "used_at", "ts"],
+      ["printOrderId", "print_order_id"],
+    ),
+  },
   batches: {
     table: "batches",
     key: "id",
@@ -732,6 +750,7 @@ function makeTx(q: Query): StoreTx {
     users: repo("users"),
     devices: repo("devices"),
     batchCodePool: repo("batchCodePool"),
+    batchPlans: repo("batchPlans"),
     batches: repo("batches"),
     printOrders: repo("printOrders"),
     // The Container type keeps its lotCodes array; triggers on containers (schema v10) keep container_items equal to it.
@@ -863,7 +882,7 @@ async function schemaVersion(d: SqlDriver): Promise<number> {
   }
 }
 
-const COLLECTION_REPOS = ["countries", "flavours", "partners", "users", "sessions", "devices", "batchCodePool", "batches", "printOrders", "containers", "lots", "packs"] as const;
+const COLLECTION_REPOS = ["countries", "flavours", "partners", "users", "sessions", "devices", "batchCodePool", "batchPlans", "batches", "printOrders", "containers", "lots", "packs"] as const;
 const LEDGERS = ["movements", "scans", "reprints", "damageReports"] as const;
 
 /** How often (at most) one process folds stock_deltas into stock_summary by itself. */
@@ -1131,6 +1150,7 @@ export class SqlStore implements Store {
   users = this.repo<DbSnapshot["users"][number]>("users");
   devices = this.repo<DbSnapshot["devices"][number]>("devices");
   batchCodePool = this.repo<DbSnapshot["batchCodePool"][number]>("batchCodePool");
+  batchPlans = this.repo<NonNullable<DbSnapshot["batchPlans"]>[number]>("batchPlans");
   batches = this.repo<DbSnapshot["batches"][number]>("batches");
   printOrders = this.repo<DbSnapshot["printOrders"][number]>("printOrders");
   containers = this.repo<DbSnapshot["containers"][number]>("containers");

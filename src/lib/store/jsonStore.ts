@@ -489,6 +489,7 @@ function makeTx(db: DbSnapshot, openedLots: Set<string> = new Set()): StoreTx {
     users: repo("users"),
     devices: repo("devices"),
     batchCodePool: repo("batchCodePool"),
+    batchPlans: repo("batchPlans"),
     batches: guardedBatches,
     printOrders: repo("printOrders"),
     containers: repo("containers"),
@@ -740,6 +741,7 @@ export class JsonStore implements Store {
   users = this.repo<DbSnapshot["users"][number]>("users");
   devices = this.repo<DbSnapshot["devices"][number]>("devices");
   batchCodePool = this.repo<DbSnapshot["batchCodePool"][number]>("batchCodePool");
+  batchPlans = this.repo<NonNullable<DbSnapshot["batchPlans"]>[number]>("batchPlans");
   batches = this.repo<DbSnapshot["batches"][number]>("batches");
   printOrders = this.repo<DbSnapshot["printOrders"][number]>("printOrders");
   containers = this.repo<DbSnapshot["containers"][number]>("containers");

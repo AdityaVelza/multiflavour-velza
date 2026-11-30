@@ -73,6 +73,28 @@ async function as(page: Page, role: string, tag: string | null, path: string) {
   await page.goto(path);
 }
 
+/** YYYY-MM-DD in India, `years` from today (a manufacture date may not be in the future). */
+function istDate(years = 0) {
+  const d = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return `${Number(d.slice(0, 4)) + years}${d.slice(4)}`;
+}
+
+/** Velza Admin enters batches by hand for plant MF0001 (Admin → Batch code pools): [batch no, flavour name]. */
+async function addBatches(page: Page, rows: [code: string, flavour: string][]) {
+  await as(page, "ADMIN", null, "/admin/pools");
+  const plant = page.getByLabel("Plant");
+  await plant.selectOption((await plant.locator("option", { hasText: "MF0001" }).getAttribute("value"))!);
+  for (const [code, flavour] of rows) {
+    await page.getByLabel("Batch no").fill(code);
+    const fl = page.getByLabel("Flavour");
+    await fl.selectOption((await fl.locator("option", { hasText: flavour }).getAttribute("value"))!);
+    await page.getByLabel("Manufacturing date").fill(istDate());
+    await page.getByLabel("Expiry date").fill(istDate(1));
+    await page.getByRole("button", { name: "Add batch", exact: true }).click();
+    await expect(page.getByText(`Added batch ${code} · ${flavour}`)).toBeVisible();
+  }
+}
+
 /** Type a code + Enter like a USB scanner; returns the newest scan-log line. */
 async function scan(page: Page, code: string) {
   const items = page.getByTestId("scan-log").locator("li");
@@ -184,12 +206,13 @@ test.describe.serial("Velza demo script (9.1)", () => {
   });
 
   test("1. operator creates 2 batches; summary 00001–00003 + 00001, 24 stickers; print; barcodes scan back", async ({ page }) => {
+    await addBatches(page, [
+      ["DM0001", "Original"],
+      ["DM0002", "Green Apple"],
+    ]);
     await as(page, "OPERATOR", null, "/operator/new");
-    await page.getByRole("spinbutton", { name: "Number of batches", exact: true }).fill("2");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.locator("div.rounded-md", { hasText: "Batch 1" }).getByRole("button", { name: /Original/ }).click();
-    await page.locator("div.rounded-md", { hasText: "Batch 2" }).getByRole("button", { name: /Green Apple/ }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Batch DM0001 Original" }).check();
+    await page.getByRole("checkbox", { name: "Batch DM0002 Green Apple" }).check();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("spinbutton", { name: "Batch 1 cases", exact: true }).fill("2");
     await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -241,9 +264,9 @@ test.describe.serial("Velza demo script (9.1)", () => {
     const trayLots = await lotCodesShown();
     lots = [...caseLots, ...trayLots];
     expect(lots).toHaveLength(4);
-    expect(lots[0]).toMatch(/^91[A-Z0-9]{6}OR00001$/);
+    expect(lots[0]).toBe("91DM0001OR00001");
     expect(lots.slice(1, 3).map((l) => l.slice(-5))).toEqual(["00002", "00003"]);
-    expect(lots[3]).toMatch(/^91[A-Z0-9]{6}GA00001$/);
+    expect(lots[3]).toBe("91DM0002GA00001");
 
     // Every printed barcode decodes back to its code. A screenshot taken while the page is still
     // scrolling or laying out can come back blurred, so each one gets up to 3 captures; a real misprint fails all 3.
@@ -438,7 +461,7 @@ test.describe.serial("Velza demo script (9.1)", () => {
   test("7. made-up code → UNKNOWN_CODE; recall Green Apple → RECALLED; public page says Recalled", async ({ page }) => {
     const fake = await receive(page, "SS-1", "SS", "91ZZZZZZOR00001");
     expect(fake.text).toContain("UNKNOWN_CODE");
-    const ga = lots[3].slice(2, 8);
+    const ga = lots[3].slice(2, 8); // DM0002, entered by Admin in step 1
     await as(page, "TRACE_OWNER", null, "/hq/batches");
     await page.locator("tr", { hasText: ga }).getByRole("button", { name: "Report" }).click();
     await page.getByPlaceholder(/Quality complaint/).fill("Taste complaint");
@@ -455,13 +478,12 @@ test.describe.serial("Velza demo script (9.1)", () => {
   });
 
   test("8. device offline: create + verify a batch, dispatch blocked; sync → dispatch works", async ({ page }) => {
+    await addBatches(page, [["DM0003", "No Sugar"]]);
     await as(page, "OPERATOR", null, "/operator/new");
     const bar = page.getByTestId("device-bar");
     await bar.getByRole("button", { name: /Online/ }).click();
     await expect(bar.getByRole("button", { name: /Offline/ })).toBeVisible();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByRole("button", { name: /No Sugar/ }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Batch DM0003 No Sugar" }).check();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("spinbutton", { name: "Batch 1 cases", exact: true }).fill("1");
     await page.getByRole("button", { name: "Next", exact: true }).click();

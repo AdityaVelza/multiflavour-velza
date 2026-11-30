@@ -401,6 +401,7 @@ async function referencesTo(tx: StoreTx, entity: AdminEntity, row: { id: string;
     ]);
     add(devices.length, "device(s)");
     add(children.length, "assigned partner(s)");
+    add((await tx.batchPlans.list({ manufacturerId: id })).length, "batch(es) entered for it on Batch code pools");
     if (lots.some(Boolean)) found.push("lots");
     if (packs.some(Boolean)) found.push("packs");
     if (history) found.push("movement or scan history");
@@ -430,6 +431,7 @@ async function referencesTo(tx: StoreTx, entity: AdminEntity, row: { id: string;
     add(batches.length, "batch(es)");
     // A continued batch can print lots in another flavour than its own.
     if (entity === "flavours" && !batches.length) add((await tx.lots.list({ flavour: code })).length, "lot(s) in continued batches");
+    if (entity === "flavours") add((await tx.batchPlans.list({ flavour: code, status: "AVAILABLE" })).length, "unprinted batch(es) on Batch code pools");
     if (entity === "countries" && (await tx.getSettings()).defaultCountry === code) found.push("the default country setting");
   }
   return found;

@@ -7,8 +7,9 @@ import type { StoreTx } from "@/lib/store";
 import { badRequest, nowIso } from "./common";
 
 async function allKnownCodes(tx: StoreTx): Promise<Set<string>> {
-  const [pool, batches] = await Promise.all([tx.batchCodePool.list(), tx.batches.list()]);
-  return new Set([...pool.map((p) => p.code), ...batches.map((b) => b.code)]);
+  const [pool, batches, plans] = await Promise.all([tx.batchCodePool.list(), tx.batches.list(), tx.batchPlans.list()]);
+  // Batch nos Velza Admin entered by hand are never issued at random.
+  return new Set([...pool.map((p) => p.code), ...batches.map((b) => b.code), ...plans.map((p) => p.code)]);
 }
 
 export async function issueCodes(

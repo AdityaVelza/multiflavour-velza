@@ -1402,5 +1402,24 @@ BEGIN
 END
 $$;
 
+-- ============================================================ batches entered by Velza Admin (added to v11)
+CREATE TABLE IF NOT EXISTS batch_plans (
+  id              text PRIMARY KEY,
+  batch_code      text NOT NULL CHECK (batch_code ~ '^[A-Z0-9]{6}$'),
+  flavour         text NOT NULL,
+  mfg_date        date NOT NULL,
+  expiry_date     date NOT NULL,
+  manufacturer_id text NOT NULL REFERENCES partners (partner_id) DEFERRABLE INITIALLY DEFERRED,
+  status          text NOT NULL CHECK (status IN ('AVAILABLE', 'USED')),
+  created_at      timestamptz NOT NULL,
+  created_by      text NOT NULL,
+  used_at         timestamptz,
+  print_order_id  text,
+  row_no          bigint GENERATED ALWAYS AS IDENTITY,
+  CONSTRAINT batch_plans_dates_check CHECK (expiry_date > mfg_date)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS batch_plans_code_flavour_key ON batch_plans (batch_code, flavour);
+CREATE INDEX IF NOT EXISTS batch_plans_manufacturer ON batch_plans (manufacturer_id, status);
+
 INSERT INTO schema_info (id, version) VALUES (1, 11)
   ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, applied_at = now();
