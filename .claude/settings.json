@@ -1,9 +1,10 @@
 {
-  "statusLine": {
-    "type": "command",
-    "command": "node .claude/statusline.mjs"
-  },
   "permissions": {
+    "allow": [
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "ClaudeInChromeDomain(localhost:3200)",
+      "ClaudeInChromeDomain(localhost:3300)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
@@ -30,5 +31,9 @@
       "Bash(*vercel --prod*)",
       "Bash(*netlify deploy --prod*)"
     ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node .claude/statusline.mjs"
   }
 }
