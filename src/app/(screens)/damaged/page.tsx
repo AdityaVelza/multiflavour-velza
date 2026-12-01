@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { IconCamera, IconCircleCheck, IconCircleX } from "@/components/icons";
 import { ScanInput, ScanLog, type ScanLogEntry } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import { Button, Card, Code, Empty, Field, fmtTime, Input, Notice, PageTitle, Table, Td } from "@/components/ui";
 import { useApi } from "@/components/useApi";
 import { api, errorText } from "@/lib/client";
@@ -120,6 +121,7 @@ export default function DamagedPage() {
     }
     setLog((l) => [{ id: ++seq, code, ok, message, at: new Date().toISOString() }, ...l].slice(0, 30));
     if (ok) {
+      flashLogged();
       setCode(null);
       clearPhoto();
       clearExtras();

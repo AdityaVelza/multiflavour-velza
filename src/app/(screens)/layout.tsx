@@ -4,6 +4,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { PageTitle } from "@/components/PageTitle";
 import { PageFade } from "@/components/PageFade";
 import { RoleGate } from "@/components/RoleGate";
+import { ScanLoggedFlash } from "@/components/ScanLoggedFlash";
 import { MotionProvider } from "@/components/motion";
 import { SessionProvider } from "@/components/session";
 import { ShellProvider, Sidebar } from "@/components/Sidebar";
@@ -47,6 +48,7 @@ export default function ScreensLayout({ children }: LayoutProps<"/">) {
             </footer>
           </div>
         </div>
+        <ScanLoggedFlash />
       </ShellProvider>
     </SessionProvider>
     </MotionProvider>

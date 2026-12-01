@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { ScanInput, ScanLog, type ScanLogEntry } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import { useSession } from "@/components/session";
 import { Button, Card, Code, fmtTime, Field, Input, Loading, Notice, PageTitle, Pill, Select, StatusBadge, Table, Td } from "@/components/ui";
 import { useApi } from "@/components/useApi";
@@ -158,7 +159,10 @@ function ContainerDetail({ id, operator, customs, onClose }: { id: string; opera
       const r = await api<{ ok: boolean; code?: string; message: string }>(`/api/containers/${id}/load`, { body: { code } });
       addLog(code, r.ok, r.ok ? r.message : `${r.code}: ${r.message}`);
       // Refresh both this panel and the "All containers" list (its count must follow every load).
-      if (r.ok) notifyDataChanged();
+      if (r.ok) {
+        flashLogged();
+        notifyDataChanged();
+      }
     } catch (e) {
       addLog(code, false, errorText(e));
     }

@@ -247,6 +247,140 @@
   }
 }
 
+/* "Logged" scan confirmation (ScanLoggedFlash). Every part runs on one shared timeline, --logged-duration, which the
+   component sets per scan (1.2 s for a single scan, shorter when scanning fast). The percentages place each step:
+   0–20% pill pops in (settled by 20%) · 3–18% check circle draws · 12–25% tick draws · 5–18% text slides in
+   → fully shown by 25% (0.3 s on a single scan) · 8–45% ring ripples · 25–55% shine sweeps · 80–100% it fades away. */
+.logged-root {
+  --logged-duration: 1.2s;
+}
+@keyframes logged-pill {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+    filter: blur(6px);
+  }
+  9% {
+    opacity: 1;
+    transform: scale(1.04);
+    filter: blur(0);
+  }
+  15% {
+    transform: scale(0.99);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+    filter: blur(4px);
+  }
+}
+@keyframes logged-backdrop {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  82% {
+    opacity: 1;
+  }
+}
+@keyframes logged-ripple {
+  0%,
+  6% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  8% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  45%,
+  100% {
+    opacity: 0;
+    transform: scale(1.25, 1.7);
+  }
+}
+@keyframes logged-circle {
+  0%,
+  3% {
+    stroke-dashoffset: 1;
+    opacity: 0.4;
+  }
+  18%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes logged-tick {
+  0%,
+  12% {
+    stroke-dashoffset: 1;
+  }
+  25%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes logged-text {
+  0%,
+  5% {
+    opacity: 0;
+    transform: translateX(-8px);
+    filter: blur(3px);
+  }
+  18%,
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+@keyframes logged-shine {
+  0%,
+  25% {
+    transform: translateX(0) skewX(-20deg);
+    opacity: 0;
+  }
+  29% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    transform: translateX(450%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+.animate-logged {
+  animation: logged-pill var(--logged-duration) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-logged-backdrop {
+  animation: logged-backdrop var(--logged-duration) ease-out both;
+}
+.animate-logged-ripple {
+  animation: logged-ripple var(--logged-duration) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-logged-circle,
+.animate-logged-tick {
+  stroke-dasharray: 1;
+  animation: logged-circle var(--logged-duration) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.animate-logged-tick {
+  animation-name: logged-tick;
+}
+.animate-logged-text {
+  animation: logged-text var(--logged-duration) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-logged-shine {
+  animation: logged-shine var(--logged-duration) ease-in-out both;
+}
+
 /* Tiles and cards that enter together arrive one after another (only the first few are delayed). */
 .stagger > * {
   animation: rise-in 280ms var(--ease-out-soft) both;
@@ -379,6 +513,18 @@ details[open] > :not(summary) {
   .animate-pop-in,
   dialog[open] {
     animation-name: fade-in !important;
+  }
+  /* "Logged" popup: fades in and out without moving (no spring, slide, ripple or shine); the check circle and
+     tick still draw themselves, which involves no movement. */
+  .animate-logged {
+    animation-name: logged-backdrop !important;
+  }
+  .animate-logged-text {
+    animation-name: none !important;
+  }
+  .animate-logged-ripple,
+  .animate-logged-shine {
+    display: none;
   }
   .animate-spin,
   .animate-skeleton {
