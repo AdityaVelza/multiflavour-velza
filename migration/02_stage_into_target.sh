@@ -55,8 +55,8 @@ SQL
 pg_dump "$SCRATCH_DB_URL" --schema=src --no-owner --no-privileges --format=plain \
   | grep -v '^SET transaction_timeout' > "$OUT/src_schema.sql"
 
-psql "$TARGET_URL" -X -v ON_ERROR_STOP=1 -c "SELECT 1 FROM schema_info WHERE version = 11" | grep -q 1 \
-  || { echo "Target is not an empty v11 database (run db/bootstrap_aws.sql, psql -1 -f db/schema.sql, deploy/roles_v11.sql first)"; exit 1; }
+psql "$TARGET_URL" -X -v ON_ERROR_STOP=1 -c "SELECT 1 FROM schema_info WHERE version = 12" | grep -q 1 \
+  || { echo "Target is not an empty v12 database (run db/bootstrap_aws.sql, psql -1 -f db/schema.sql, deploy/roles_v11.sql first)"; exit 1; }
 psql "$TARGET_URL" -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS src CASCADE'
 psql "$TARGET_URL" -X -q -v ON_ERROR_STOP=1 -f "$OUT/src_schema.sql"
 psql "$TARGET_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE ALL ON SCHEMA src FROM PUBLIC'
