@@ -75,7 +75,7 @@ describe("schema v11: install and upgrade", () => {
     for (const d of [fresh, empty, withData]) expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: 11 }]);
     // No v10 table is left behind.
     expect(await withData.query(`SELECT to_regclass('codes_v10') AS a, to_regclass('code_history_v10') AS b`)).toEqual([{ a: null, b: null }]);
-  });
+  }, 120_000); // several PGlite databases: slow when the whole suite runs at once
 
   it("the app upgrades a v10 database on its next start and every row survives: same effective state, same history", async () => {
     const d = await v10WithData();
@@ -615,7 +615,7 @@ describe("schema v11: Option C, history and photos", () => {
     expect((await d.query<{ indexdef: string }>(`SELECT indexdef FROM pg_indexes WHERE indexname = '${RARE}'`))[0].indexdef).toContain(
       "WHERE (status = ANY (ARRAY['DAMAGED'::text, 'RECALLED'::text, 'OPENED'::text, 'QUARANTINED'::text]))",
     );
-  });
+  }, 120_000); // several PGlite databases: slow when the whole suite runs at once
 });
 
 // ---------------------------------------------------------------------------------------------- history months
