@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { ScanChecklist, useChecklist } from "@/components/ScanChecklist";
 import { ScanInput, ScanLog, type ScanLogEntry } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import type { StockItem } from "@/components/StockTable";
 import { useSession } from "@/components/session";
 import { Button, Card, Code, Empty, fmtTime, Notice, PageTitle, Table, Td } from "@/components/ui";
@@ -44,6 +45,7 @@ export default function ReceivePage() {
       const r = await api<{ ok: boolean; code?: string; message: string }>("/api/receive", { body: { code } });
       entry = { code, ok: r.ok, message: r.ok ? r.message : `${r.code}: ${r.message}` };
       updateChecklist((s) => (r.ok ? applyAccepted(s, code, r.message) : applyRejected(s, code, r.code, r.message)));
+      if (r.ok) flashLogged();
     } catch (e) {
       // Not known whether it was received: nothing is ticked; scanning again is safe (a second receipt is refused).
       entry = { code, ok: false, message: `Not confirmed: ${errorText(e)} — scan it again` };

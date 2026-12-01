@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ScanInput, ScanLog, type ScanLogEntry } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import { Card, Code, PageTitle, StatusBadge } from "@/components/ui";
 import { api, errorText } from "@/lib/client";
 import { notifyDataChanged } from "@/lib/events";
@@ -24,7 +25,10 @@ export default function OpenLotPage() {
       message = errorText(e);
     }
     setLog((l) => [{ id: ++seq, code: lotCode, ok, message, at: new Date().toISOString() }, ...l].slice(0, 30));
-    if (ok) notifyDataChanged();
+    if (ok) {
+      flashLogged();
+      notifyDataChanged();
+    }
   }
 
   return (

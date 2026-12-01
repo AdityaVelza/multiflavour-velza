@@ -6,6 +6,7 @@
 import { useRef, useState } from "react";
 import { ScanChecklist, useChecklist } from "@/components/ScanChecklist";
 import { ScanInput, ScanLog, type ScanLogEntry } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import { useSession } from "@/components/session";
 import { Button, Card, Code, Field, Input, Notice, PageTitle, Pill, StatusBadge } from "@/components/ui";
 import { api, errorText } from "@/lib/client";
@@ -66,6 +67,7 @@ export default function VerifyPage() {
       const r = await post({ action: "scanLot", code });
       if (!r) return addLog(code, false, "Not checked (connection or server problem) — scan it again");
       addLog(code, r.ok, r.message);
+      if (r.ok) flashLogged();
       if (r.ok && r.lot) setLot(r.lot);
       return;
     }
@@ -73,6 +75,7 @@ export default function VerifyPage() {
     const r = await post({ action: "scanPack", lotCode: current.lotCode, code, scanned: scannedPacks() });
     if (!r) return addLog(code, false, "Not checked (connection or server problem) — scan it again");
     addLog(code, r.ok, r.message);
+    if (r.ok) flashLogged();
     packs.update((s) => (r.ok ? applyAccepted(s, code, r.message) : applyRejected(s, code, r.code, r.message)));
   }
 

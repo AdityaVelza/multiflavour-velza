@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScanInput } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import { useSession } from "@/components/session";
 import { Button, Card, Notice, PageTitle } from "@/components/ui";
 import { getMyPartners, getOpenShipments, newClientScanId, postScan, SCAN_MOCK, setScanRole, undoScan, type MyPartner, type OpenShipment, type ScanRequest, type ScanResponse } from "@/lib/api/scan";
@@ -133,6 +134,7 @@ export function SingleScanScreen() {
       if (live) {
         setFlash({ key: ++flashKey.current, kind, code: res.item.code || req.code, title, message, notes, autoOpenedText: res.autoOpened ? t("caseOpened") : undefined });
         announce([title, res.item.code || req.code, message, ...notes, res.autoOpened ? t("caseOpened") : ""].filter(Boolean).join(". "));
+        if (kind === "RECEIVED" || kind === "DISPATCHED") flashLogged();
         if (double && (kind === "RECEIVED" || kind === "DISPATCHED")) {
           const until = res.undoUntil ? Date.parse(res.undoUntil) : Date.now() + UNDO_MS;
           setNotice(null);

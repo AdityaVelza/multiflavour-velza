@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ScanChecklist, useChecklist } from "@/components/ScanChecklist";
 import { ScanInput, ScanLog, type ScanLogEntry } from "@/components/ScanInput";
+import { flashLogged } from "@/components/ScanLoggedFlash";
 import type { StockItem } from "@/components/StockTable";
 import { Button, Card, Field, Input, Loading, Notice, PageTitle, Select } from "@/components/ui";
 import { useApi } from "@/components/useApi";
@@ -68,7 +69,10 @@ export default function DispatchPage() {
         body: { action: "check", toPartnerId: to || null, invoice, code, listed: listRef.current.map((l) => l.code) },
       });
       addLog(code, r.ok, r.ok ? r.message : `${r.code}: ${r.message}`);
-      if (r.ok) setListBoth([...listRef.current, { code, kind: r.kind ?? "" }]);
+      if (r.ok) {
+        setListBoth([...listRef.current, { code, kind: r.kind ?? "" }]);
+        flashLogged();
+      }
       checklist.update((s) => (r.ok ? applyAccepted(s, code, r.message) : applyRejected(s, code, r.code, r.message)));
     } catch (e) {
       addLog(code, false, `Not checked: ${errorText(e)} — scan it again`);
