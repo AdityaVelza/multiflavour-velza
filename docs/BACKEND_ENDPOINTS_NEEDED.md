@@ -1,5 +1,8 @@
 # Backend endpoints the new screens need
 
+> Start with [NEW_FLOW_BACKEND_HANDOFF.md](NEW_FLOW_BACKEND_HANDOFF.md): the whole flow, what is built, and the
+> backend, database and DevOps work in one place.
+
 **For:** Kailash (backend), from the frontend work on branch `multi-flavor-aditya`, 1 Dec 2026.
 
 The schema v12 screens (Distributor/Retailer scan screen, HQ screens, sign-up supplier lookup) are built
