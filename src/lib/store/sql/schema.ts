@@ -66,15 +66,17 @@
 // - db_health / db_table_sizes / db_history_partitions views, velza_daily_maintenance().
 // - (27 Nov 2026, still v11, unreleased) partial index codes_rare_status (DAMAGED, RECALLED, OPENED, QUARANTINED): the
 //   dashboard's and Damaged list's state filters read it on both halves (lots / following packs, own-state packs).
-// - (30 Nov 2026, still v11) batch_plans: batches Velza Admin enters by hand for a plant (batch no, flavour, dates);
-//   the plant's operator prints them on a new print order. CREATE ... IF NOT EXISTS, so every v11 database gets it.
+// v12 (1 Dec 2026):
+// - batch_plans: batches Velza Admin enters by hand for a plant (batch no, flavour, dates); the plant's operator prints
+//   them on a new print order. The version had to go up: the app does not re-run the schema on a database that is
+//   already at this version, so a v11 database would never have got the table.
 // Upgrade: an older database and a new one take the same path (the plain v10 tables are renamed, the partitioned ones
 // created, rows copied with sealed packs cleared and non-UUID event ids mapped to md5 uuids, the old tables dropped),
 // so an upgrade ends with exactly a fresh install's schema. Every row survives: codes (effective state unchanged),
 // history (same ids and times), damage reports back-filled from DAMAGED movements. The whole schema runs with a 10 s
 // lock timeout and `npm run db:migrate` no longer re-applies it to a database that is already current (`--force` does).
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 // Checks whose values changed in v2 or v3. Each is named explicitly — with the name PostgreSQL gave it in
 // v1 — so the upgrade can replace it, and is written once here for both CREATE TABLE and the upgrade.

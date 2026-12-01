@@ -52,8 +52,20 @@ const STATE = "status, location_id, in_transit_to, to_char(dispatched_at AT TIME
 
 describe("schema v11: install and upgrade", () => {
   it("is the current schema version", () => {
-    expect(SCHEMA_VERSION).toBe(11);
+    expect(SCHEMA_VERSION).toBe(12); // v12 = v11 + batch_plans
   });
+
+  it("a v11 database without batch_plans gets it on the app's next start (the v12 upgrade)", async () => {
+    const d = await db();
+    await d.exec(SCHEMA_SQL);
+    // What a database made by the v11 release looks like: no batch_plans, version 11.
+    await d.exec(`DROP TABLE batch_plans; UPDATE schema_info SET version = 11 WHERE id = 1`);
+    const store = new SqlStore(async () => d, null, { stockRollupIntervalMs: Number.POSITIVE_INFINITY });
+    stores.push(store);
+    await store.driver();
+    expect(await d.query(`SELECT to_regclass('batch_plans') IS NOT NULL AS ok`)).toEqual([{ ok: true }]);
+    expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: SCHEMA_VERSION }]);
+  }, 120_000);
 
   it("an upgraded v10 database (empty or with data) has exactly the schema of a fresh install, also after running it again", async () => {
     const fresh = await db();
@@ -72,7 +84,7 @@ describe("schema v11: install and upgrade", () => {
 
     await fresh.exec(SCHEMA_SQL);
     expect(await schemaFingerprint(fresh.query)).toEqual(expected);
-    for (const d of [fresh, empty, withData]) expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: 11 }]);
+    for (const d of [fresh, empty, withData]) expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: SCHEMA_VERSION }]);
     // No v10 table is left behind.
     expect(await withData.query(`SELECT to_regclass('codes_v10') AS a, to_regclass('code_history_v10') AS b`)).toEqual([{ a: null, b: null }]);
   }, 120_000); // several PGlite databases: slow when the whole suite runs at once
@@ -92,8 +104,8 @@ describe("schema v11: install and upgrade", () => {
     };
     const store = new SqlStore(async () => d, null, { stockRollupIntervalMs: Number.POSITIVE_INFINITY });
     stores.push(store);
-    await store.driver(); // the next start of the app (version 10 < 11)
-    expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: 11 }]);
+    await store.driver(); // the next start of the app (version 10 < current)
+    expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: SCHEMA_VERSION }]);
 
     // Every barcode reports the same state as before (code_state), though sealed packs no longer store it.
     expect(await d.query(`SELECT code, ${STATE} FROM code_state ORDER BY code`)).toEqual(before.codes);
@@ -178,7 +190,7 @@ describe("schema v11: install and upgrade", () => {
     const store = new SqlStore(async () => d, null, { stockRollupIntervalMs: Number.POSITIVE_INFINITY });
     stores.push(store);
     await store.migrate();
-    expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: 11 }]);
+    expect(await d.query(`SELECT version FROM schema_info`)).toEqual([{ version: SCHEMA_VERSION }]);
     // A dropped index stays dropped on a plain migrate (the schema is not run again) and comes back with --force.
     await d.exec(`DROP INDEX codes_batch`);
     await store.migrate();

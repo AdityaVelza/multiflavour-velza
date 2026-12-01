@@ -1,4 +1,4 @@
--- Velza Traceability — PostgreSQL schema v11.
+-- Velza Traceability — PostgreSQL schema v12.
 -- Generated from src/lib/store/sql/schema.ts by `npm run db:schema`; do not edit by hand.
 -- The app applies this itself on first use (and `npm run db:migrate` does it on demand); every
 -- statement is safe to run again.
@@ -1421,5 +1421,5 @@ CREATE TABLE IF NOT EXISTS batch_plans (
 CREATE UNIQUE INDEX IF NOT EXISTS batch_plans_code_flavour_key ON batch_plans (batch_code, flavour);
 CREATE INDEX IF NOT EXISTS batch_plans_manufacturer ON batch_plans (manufacturer_id, status);
 
-INSERT INTO schema_info (id, version) VALUES (1, 11)
+INSERT INTO schema_info (id, version) VALUES (1, 12)
   ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, applied_at = now();
