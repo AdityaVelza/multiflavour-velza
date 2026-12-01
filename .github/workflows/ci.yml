@@ -141,7 +141,7 @@ jobs:
           psql "$U" -X -q -v ON_ERROR_STOP=1 -1 -f db/schema.sql >/dev/null
           psql "$U" -X -q -v ON_ERROR_STOP=1 -v app_password=CiApp2026pass -v readonly_password=CiRo2026pass -f deploy/roles_v11.sql
           psql "$U" -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN
-              IF (SELECT version FROM schema_info) <> 11 THEN RAISE EXCEPTION 'not v11'; END IF;
+              IF (SELECT version FROM schema_info) <> 12 THEN RAISE EXCEPTION 'not v12'; END IF;
               IF (SELECT count(*) FROM codes WHERE status IS NULL) <> 1569 THEN RAISE EXCEPTION 'packs following their tray: %', (SELECT count(*) FROM codes WHERE status IS NULL); END IF;
               IF EXISTS (SELECT * FROM stock_current EXCEPT SELECT * FROM stock_recount) OR EXISTS (SELECT * FROM stock_recount EXCEPT SELECT * FROM stock_current)
                 THEN RAISE EXCEPTION 'live stock differs from the recount'; END IF;

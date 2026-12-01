@@ -13,6 +13,7 @@ import { useAction } from "@/components/useAction";
 import { useApi } from "@/components/useApi";
 import { api, errorText } from "@/lib/client";
 import { notifyDataChanged } from "@/lib/events";
+import { statusLineFromChain } from "@/lib/statusLine";
 
 interface Step {
   partnerId: string;
@@ -49,6 +50,8 @@ interface Found {
   packLabel: string | null;
   manufacturer: string;
   status: string | null;
+  /** Server-built status line (design section 4); built on the client from the supply chain when absent. */
+  statusLine?: string | null;
   position: string;
   supplyChain: Step[];
   cameFrom: { warehouse: string | null; superStockist: string | null; distributor: string | null };
@@ -56,6 +59,16 @@ interface Found {
   full?: FullView;
 }
 type Result = Found | { found: false; code: string; result: string; message: string };
+
+/** "At SS – Mumbai, since 3:10 PM" etc.: the server line when sent, else built from the supply chain (IST, 12-hour). */
+function StatusLineText({ r }: { r: Found }) {
+  const line = statusLineFromChain(r.supplyChain, r.statusLine);
+  return line ? (
+    <span className="block text-muted-foreground" data-testid="details-status-line">
+      {line}
+    </span>
+  ) : null;
+}
 
 /** "2026-11-01" → "1 Nov 2026" (dates are calendar dates: no time zone shift). */
 function fmtDate(d: string | null): string {
@@ -151,6 +164,7 @@ function Details({ r, retailer }: { r: Found; retailer: boolean }) {
             <Row label="Flavour">{r.flavour}</Row>
             <Row label="Where it is" testId="details-position">
               {r.position} {r.status && <StatusBadge status={r.status} />}
+              <StatusLineText r={r} />
             </Row>
           </dl>
         </Card>
@@ -221,6 +235,7 @@ function FullInfo({ r, full, onChanged }: { r: Found; full: FullView; onChanged:
           </Row>
           <Row label="Status" testId="info-status">
             {r.status && <StatusBadge status={r.status} />}
+            <StatusLineText r={r} />
           </Row>
           <Row label="Location">{full.location}</Row>
           <Row label="Flavour">

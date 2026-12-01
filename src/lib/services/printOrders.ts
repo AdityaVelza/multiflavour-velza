@@ -18,20 +18,27 @@ import { stickerForCode, stickersForLots, type Sticker } from "@/lib/core/sticke
 import { LOT_TYPES, type Batch, type Device, type Lot, type LotType, type Pack, type PrintOrder, type Reprint } from "@/lib/core/types";
 import { ConcurrentWriteError, getStore, storeKind, type Store, type StoreTx } from "@/lib/store";
 import { badRequest, findItem, loadActor, notFound, nowIso, printDevice, requireAction, requirePartner, ServiceError, type Actor } from "./common";
+import { resolveBatchPlans } from "./batchPlans";
 import { autoRefill, reservedCodes } from "./pool";
 
 // ---------------------------------------------------------------- idempotency and allocation locking
 
 const fingerprint = (parts: unknown) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
-type NewBatchInput = { flavour: string; mfgDate: string; expiryDate: string; cases: number; trays: number };
+type NewBatchInput = { batchPlanId?: string; flavour: string; mfgDate: string; expiryDate: string; cases: number; trays: number };
 
 export function newBatchFingerprint(manufacturerId: string, deviceId: string, batches: NewBatchInput[]): string {
   return fingerprint({
     kind: "NEW_BATCH",
     manufacturerId,
     deviceId,
-    batches: batches.map((b) => ({ flavour: b.flavour, mfgDate: b.mfgDate, expiryDate: b.expiryDate, cases: b.cases, trays: b.trays })),
+    // A batch chosen from Admin's list is identified by its plan (flavour and dates come from the plan), so a retry
+    // after the plan became USED still matches the saved order. Taken from the raw request.
+    batches: batches.map((b) =>
+      b.batchPlanId
+        ? { batchPlanId: b.batchPlanId, cases: b.cases, trays: b.trays }
+        : { flavour: b.flavour, mfgDate: b.mfgDate, expiryDate: b.expiryDate, cases: b.cases, trays: b.trays },
+    ),
   });
 }
 
@@ -73,9 +80,11 @@ export const printOrderSchema = z.object({
   batches: z
     .array(
       z.object({
-        flavour: z.string(),
-        mfgDate: z.string(),
-        expiryDate: z.string(),
+        /** A batch Velza Admin entered (Admin → Batch code pools): its batch no, flavour and dates are used. */
+        batchPlanId: z.string().min(1).optional(),
+        flavour: z.string().default(""),
+        mfgDate: z.string().default(""),
+        expiryDate: z.string().default(""),
         cases: z.number(),
         trays: z.number(),
       }),
@@ -91,10 +100,11 @@ async function operatorContext(tx: StoreTx, userId: string | null, deviceId?: st
   return { actor, manufacturer, device };
 }
 
-async function plan(tx: StoreTx, deviceId: string, batches: z.infer<typeof printOrderSchema>["batches"]) {
+/** `codes`: the batch nos of the chosen Admin batches; without them the device's reserved pool is used. */
+async function plan(tx: StoreTx, deviceId: string, batches: z.infer<typeof printOrderSchema>["batches"], codes?: string[]) {
   // One after another: inside a transaction every query shares one connection.
   const settings = await tx.getSettings();
-  const pool = await reservedCodes(tx, deviceId);
+  const pool = codes ? codes.map((code) => ({ code })) : await reservedCodes(tx, deviceId);
   const flavours = await tx.flavours.list({ active: true });
   return planPrintOrder({
     batches,
@@ -113,9 +123,15 @@ export async function createPrintOrder(userId: string | null, body: unknown) {
   const store = getStore();
 
   if (input.preview) {
-    const { device } = await operatorContext(store, userId, input.deviceId);
+    const { manufacturer, device } = await operatorContext(store, userId, input.deviceId);
+    const chosen = await resolveBatchPlans(store, manufacturer.id, input.batches);
     // Counts and ranges only: never every generated code (a 99,999-lot batch would be megabytes).
-    return { preview: true as const, device, plan: summarizePlan(await plan(store, device.id, input.batches)), maxLotsPerOrder: continueMaxLots() };
+    return {
+      preview: true as const,
+      device,
+      plan: summarizePlan(await plan(store, device.id, chosen?.batches ?? input.batches, chosen?.plans.map((p) => p.code))),
+      maxLotsPerOrder: continueMaxLots(),
+    };
   }
 
   const key = input.idempotencyKey;
@@ -156,13 +172,15 @@ async function createNewBatchOrder(
   printOrderId: string,
   batchesIn: z.infer<typeof printOrderSchema>["batches"],
 ) {
-  const input = { batches: batchesIn };
+  // Batches chosen from Admin's list print under Admin's batch no, flavour and dates; otherwise the reserved pool.
+  const chosen = await resolveBatchPlans(tx, manufacturer.id, batchesIn);
+  const input = { batches: chosen?.batches ?? batchesIn };
   {
-    const summary = await plan(tx, device.id, input.batches);
+    const summary = await plan(tx, device.id, input.batches, chosen?.plans.map((p) => p.code));
     if (!summary.ok) throw badRequest("INVALID_ORDER", summary.errors.map((e) => e.message).join("; "), summary.errors);
 
     const settings = await tx.getSettings();
-    const pool = await reservedCodes(tx, device.id);
+    const pool = chosen ? [] : await reservedCodes(tx, device.id);
     const at = nowIso();
     const synced = !device.offline;
     const lotRows: Lot[] = [];
@@ -170,11 +188,19 @@ async function createNewBatchOrder(
     const batchCodes: string[] = [];
 
     for (const [i, b] of input.batches.entries()) {
-      const poolEntry = pool[i];
-      await tx.batchCodePool.update(poolEntry.id, { status: "USED", usedAt: at });
+      let code: string;
+      if (chosen) {
+        const p = chosen.plans[i];
+        await tx.batchPlans.update(p.id, { status: "USED", usedAt: at, printOrderId });
+        code = p.code;
+      } else {
+        const poolEntry = pool[i];
+        await tx.batchCodePool.update(poolEntry.id, { status: "USED", usedAt: at });
+        code = poolEntry.code;
+      }
       const batch: Batch = {
         id: crypto.randomUUID(),
-        code: poolEntry.code,
+        code,
         country: settings.defaultCountry,
         flavour: b.flavour,
         mfgDate: b.mfgDate,
@@ -258,7 +284,7 @@ async function createNewBatchOrder(
       printedAt: null,
       synced,
       kind: "NEW_BATCH",
-      requestFingerprint: newBatchFingerprint(manufacturer.id, device.id, input.batches),
+      requestFingerprint: newBatchFingerprint(manufacturer.id, device.id, batchesIn), // the raw request (replays match it)
     };
     await tx.printOrders.create(order);
     // One GENERATED movement per lot, written in one go.
@@ -277,7 +303,8 @@ async function createNewBatchOrder(
         note: `Print order ${printOrderId.slice(0, 8)}${synced ? "" : " (offline)"}`,
       })),
     );
-    await autoRefill(tx, device.id);
+    // The old pool is topped up only when it was used.
+    if (!chosen) await autoRefill(tx, device.id);
     return { preview: false as const, printOrder: order, plan: summarizePlan(summary) };
   }
 }

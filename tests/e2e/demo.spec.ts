@@ -73,6 +73,28 @@ async function as(page: Page, role: string, tag: string | null, path: string) {
   await page.goto(path);
 }
 
+/** YYYY-MM-DD in India, `years` from today (a manufacture date may not be in the future). */
+function istDate(years = 0) {
+  const d = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return `${Number(d.slice(0, 4)) + years}${d.slice(4)}`;
+}
+
+/** Velza Admin enters batches by hand for plant MF0001 (Admin → Batch code pools): [batch no, flavour name]. */
+async function addBatches(page: Page, rows: [code: string, flavour: string][]) {
+  await as(page, "ADMIN", null, "/admin/pools");
+  const plant = page.getByLabel("Plant");
+  await plant.selectOption((await plant.locator("option", { hasText: "MF0001" }).getAttribute("value"))!);
+  for (const [code, flavour] of rows) {
+    await page.getByLabel("Batch no").fill(code);
+    const fl = page.getByLabel("Flavour");
+    await fl.selectOption((await fl.locator("option", { hasText: flavour }).getAttribute("value"))!);
+    await page.getByLabel("Manufacturing date").fill(istDate());
+    await page.getByLabel("Expiry date").fill(istDate(1));
+    await page.getByRole("button", { name: "Add batch", exact: true }).click();
+    await expect(page.getByText(`Added batch ${code} · ${flavour}`)).toBeVisible();
+  }
+}
+
 /** Type a code + Enter like a USB scanner; returns the newest scan-log line. */
 async function scan(page: Page, code: string) {
   const items = page.getByTestId("scan-log").locator("li");
@@ -184,12 +206,13 @@ test.describe.serial("Velza demo script (9.1)", () => {
   });
 
   test("1. operator creates 2 batches; summary 00001–00003 + 00001, 24 stickers; print; barcodes scan back", async ({ page }) => {
+    await addBatches(page, [
+      ["DM0001", "Original"],
+      ["DM0002", "Green Apple"],
+    ]);
     await as(page, "OPERATOR", null, "/operator/new");
-    await page.getByRole("spinbutton", { name: "Number of batches", exact: true }).fill("2");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.locator("div.rounded-md", { hasText: "Batch 1" }).getByRole("button", { name: /Original/ }).click();
-    await page.locator("div.rounded-md", { hasText: "Batch 2" }).getByRole("button", { name: /Green Apple/ }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Batch DM0001 Original" }).check();
+    await page.getByRole("checkbox", { name: "Batch DM0002 Green Apple" }).check();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("spinbutton", { name: "Batch 1 cases", exact: true }).fill("2");
     await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -241,9 +264,9 @@ test.describe.serial("Velza demo script (9.1)", () => {
     const trayLots = await lotCodesShown();
     lots = [...caseLots, ...trayLots];
     expect(lots).toHaveLength(4);
-    expect(lots[0]).toMatch(/^91[A-Z0-9]{6}OR00001$/);
+    expect(lots[0]).toBe("91DM0001OR00001");
     expect(lots.slice(1, 3).map((l) => l.slice(-5))).toEqual(["00002", "00003"]);
-    expect(lots[3]).toMatch(/^91[A-Z0-9]{6}GA00001$/);
+    expect(lots[3]).toBe("91DM0002GA00001");
 
     // Every printed barcode decodes back to its code. A screenshot taken while the page is still
     // scrolling or laying out can come back blurred, so each one gets up to 3 captures; a real misprint fails all 3.
@@ -413,21 +436,12 @@ test.describe.serial("Velza demo script (9.1)", () => {
 
   test("6b. Product details: Retailer-1 scans a pack → Mfg / Exp date, Batch No., from SS-1 and DB-1; SS-1 sees the chain up to itself; Retailer-2 sees nothing", async ({ page }) => {
     const pack = `${lots[0]}62`;
+    // Product details is no longer on the Retailer menu (UI change, 30 Nov 2026): the page is not part of its portal.
     await as(page, "RETAILER", "Retailer-1", "/details");
-    await expect(page.locator("nav")).toContainText("Product details");
-    await page.locator("#scan-input").fill(pack);
-    await page.locator("#scan-input").press("Enter");
-    const result = page.getByTestId("details-result");
-    await expect(result).toBeVisible();
-    await expect(page.getByTestId("came-from-ss")).toContainText("SS-1");
-    await expect(page.getByTestId("came-from-db")).toContainText("DB-1");
-    await expect(page.getByTestId("details-batch")).toHaveText(lots[0].slice(2, 8));
-    await expect(page.getByTestId("details-mfg")).not.toHaveText("—");
-    await expect(page.getByTestId("details-exp")).not.toHaveText("—");
-    await expect(result).toContainText("Pack 2 of");
-    await expect(page.getByTestId("details-chain").locator("li")).toHaveCount(5); // plant, warehouse, SS-1, DB-1, you
+    await expect(page.locator("nav")).not.toContainText("Product details");
+    await expect(page.getByText("This page is not part of the Retailer portal")).toBeVisible();
 
-    // SS-1: the same case, chain up to SS-1 only (never where it went after)
+    // SS-1 keeps Product details: the same case, chain up to SS-1 only (never where it went after)
     await as(page, "SS", "SS-1", "/details");
     await page.locator("#scan-input").fill(lots[0]);
     await page.locator("#scan-input").press("Enter");
@@ -436,8 +450,8 @@ test.describe.serial("Velza demo script (9.1)", () => {
     await expect(page.getByTestId("details-result")).not.toContainText("DB-1");
     await expect(page.getByTestId("details-result")).not.toContainText("Retailer-1");
 
-    // Retailer-2 never had it: answered like an unknown code
-    await as(page, "RETAILER", "Retailer-2", "/details");
+    // SS-2 never had it: answered like an unknown code
+    await as(page, "SS", "SS-2", "/details");
     await page.locator("#scan-input").fill(pack);
     await page.locator("#scan-input").press("Enter");
     await expect(page.getByTestId("details-error")).toContainText("Unknown code");
@@ -447,7 +461,7 @@ test.describe.serial("Velza demo script (9.1)", () => {
   test("7. made-up code → UNKNOWN_CODE; recall Green Apple → RECALLED; public page says Recalled", async ({ page }) => {
     const fake = await receive(page, "SS-1", "SS", "91ZZZZZZOR00001");
     expect(fake.text).toContain("UNKNOWN_CODE");
-    const ga = lots[3].slice(2, 8);
+    const ga = lots[3].slice(2, 8); // DM0002, entered by Admin in step 1
     await as(page, "TRACE_OWNER", null, "/hq/batches");
     await page.locator("tr", { hasText: ga }).getByRole("button", { name: "Report" }).click();
     await page.getByPlaceholder(/Quality complaint/).fill("Taste complaint");
@@ -464,13 +478,12 @@ test.describe.serial("Velza demo script (9.1)", () => {
   });
 
   test("8. device offline: create + verify a batch, dispatch blocked; sync → dispatch works", async ({ page }) => {
+    await addBatches(page, [["DM0003", "No Sugar"]]);
     await as(page, "OPERATOR", null, "/operator/new");
     const bar = page.getByTestId("device-bar");
     await bar.getByRole("button", { name: /Online/ }).click();
     await expect(bar.getByRole("button", { name: /Offline/ })).toBeVisible();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByRole("button", { name: /No Sugar/ }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Batch DM0003 No Sugar" }).check();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("spinbutton", { name: "Batch 1 cases", exact: true }).fill("1");
     await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -579,7 +592,7 @@ test.describe.serial("Velza demo script (9.1)", () => {
 
   test("11. shops sign themselves up: a distributor waits for Admin approval, a retailer under SS-1 works at once; the sign-in sees only its portal, changes its password", async ({ page }) => {
     /** Fill the public sign-up form (no session). */
-    const signup = async (type: "Distributor" | "Retailer", f: { name: string; contact: string; place: string; address: string; phone: string; supplier: string; password: string }) => {
+    const signup = async (type: "Distributor" | "Retailer", f: { name: string; contact: string; place: string; address: string; phone: string; pincode: string; password: string }) => {
       await page.context().clearCookies();
       await page.goto("/login");
       await page.getByRole("link", { name: "Create an account" }).click();
@@ -592,7 +605,10 @@ test.describe.serial("Velza demo script (9.1)", () => {
       await page.getByLabel("City", { exact: true }).fill("Pune");
       await page.getByLabel("State", { exact: true }).selectOption("Maharashtra");
       await page.getByLabel("Phone", { exact: true }).fill(f.phone);
-      await page.getByLabel("Supplied by").selectOption(f.supplier);
+      // "Supplied by" is no longer chosen: the server fills it from state + PIN (read-only box).
+      await page.getByLabel("PIN code").fill(f.pincode);
+      // Wait for the supplier lookup to finish (submitting earlier correctly asks the user to wait).
+      await expect(page.getByRole("status", { name: "Supplied by" })).toContainText(/\([A-Z]{2}-[A-Z]{2}-\d{3}\)/);
       await page.getByLabel("Password", { exact: true }).fill(f.password);
       await page.getByLabel("Repeat password").fill(f.password);
       await page.getByLabel(/I agree to the terms of use/).check();
@@ -605,7 +621,7 @@ test.describe.serial("Velza demo script (9.1)", () => {
     await expect(form.getByLabel("Tier", { exact: true }).locator("option")).toHaveText(["Choose…", "Manufacturer (MF…)", "Customs (Velza) (VW…)"]);
 
     // A Distributor signs up: it gets its ID at once but waits for approval.
-    await signup("Distributor", { name: "FC Road Distributors", contact: "Asha Patil", place: "FC Road", address: "Shop 12, FC Road", phone: "+91 98765 43210", supplier: "SS0001", password: "Fresh2026pass" });
+    await signup("Distributor", { name: "FC Road Distributors", contact: "Asha Patil", place: "FC Road", address: "Shop 12, FC Road", phone: "+91 98765 43210", pincode: "411004", password: "Fresh2026pass" });
     await expect(page.getByTestId("signup-login-id")).toHaveText("DB0003");
     await expect(page.getByTestId("signup-done")).toContainText("waiting for Velza approval");
     await page.goto("/login");
@@ -620,15 +636,16 @@ test.describe.serial("Velza demo script (9.1)", () => {
     await expect(page.getByText("FC Road Distributors (DB0003) approved")).toBeVisible();
     await expect(page.getByTestId("no-pending")).toBeVisible();
 
-    // A Retailer supplied directly by SS-1 signs up and can work at once.
-    await signup("Retailer", { name: "Camp Kirana", contact: "Ravi Shah", place: "Camp", address: "7 MG Road, Camp", phone: "+91 98765 43211", supplier: "SS0001", password: "Kirana2026pass" });
+    // A Retailer signs up and can work at once. Its supplier is no longer picked by the shop: the server
+    // assigns it from state + PIN (schema v12). With NEXT_PUBLIC_SCAN_MOCK=1 a Retailer gets DB0001 (DB-1).
+    await signup("Retailer", { name: "Camp Kirana", contact: "Ravi Shah", place: "Camp", address: "7 MG Road, Camp", phone: "+91 98765 43211", pincode: "411004", password: "Kirana2026pass" });
     await expect(page.getByTestId("signup-login-id")).toHaveText("RT0005");
     await expect(page.getByTestId("signup-done")).toContainText("You can sign in now");
-    // SS-1 can now supply it; DB-1 can't.
-    await as(page, "SS", "SS-1", "/dispatch");
-    await expect(page.getByLabel("Destination").locator("option", { hasText: "Camp Kirana" })).toHaveCount(1);
-    await expect(page.getByLabel("Destination").locator("option", { hasText: "FC Road Distributors" })).toHaveCount(1);
+    // DB-1 (the assigned supplier) can now supply it; SS-1 can't. The new distributor sits under SS-1.
     await as(page, "DB", "DB-1", "/dispatch");
+    await expect(page.getByLabel("Destination").locator("option", { hasText: "Camp Kirana" })).toHaveCount(1);
+    await as(page, "SS", "SS-1", "/dispatch");
+    await expect(page.getByLabel("Destination").locator("option", { hasText: "FC Road Distributors" })).toHaveCount(1);
     await expect(page.getByLabel("Destination").locator("option", { hasText: "Camp Kirana" })).toHaveCount(0);
 
     // The approved distributor signs in with the password it chose. Leave /dispatch first: its own data requests,

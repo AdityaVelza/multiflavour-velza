@@ -37,7 +37,7 @@ BEGIN
   IF to_regclass('src.codes') IS NULL THEN RAISE EXCEPTION 'Schema src is not staged (run 02_stage_into_target.sh)'; END IF;
   SELECT version INTO v FROM src.schema_info WHERE id = 1;
   IF v IS NULL OR v NOT BETWEEN 8 AND 10 THEN RAISE EXCEPTION 'Source schema v% is not supported (expected v8–v10)', v; END IF;
-  IF (SELECT version FROM public.schema_info WHERE id = 1) IS DISTINCT FROM 11 THEN RAISE EXCEPTION 'Target is not schema v11'; END IF;
+  IF (SELECT version FROM public.schema_info WHERE id = 1) IS DISTINCT FROM 12 THEN RAISE EXCEPTION 'Target is not schema v12'; END IF;
   -- Sign-ins and reference lists too: `npm run db:migrate` on an empty database adds the first-start sign-ins and lists,
   -- which would collide with the copied ones. Make the target with the schema file instead (it adds no rows).
   SELECT (SELECT count(*) FROM public.partners) + (SELECT count(*) FROM public.users) + (SELECT count(*) FROM public.countries)

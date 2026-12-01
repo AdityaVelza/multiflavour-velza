@@ -162,7 +162,6 @@ export function DeviceBar() {
         <IconRefresh size={15} className={busy ? "animate-spin" : undefined} />
         Sync
       </button>
-      <span className="text-muted-foreground">Pool: {device.reservedCodes} codes</span>
       {msg && <span className={msg.ok ? "text-success" : "text-danger"}>{msg.text}</span>}
     </div>
   );

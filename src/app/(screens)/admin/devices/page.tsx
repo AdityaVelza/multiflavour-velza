@@ -9,7 +9,7 @@ export default function DevicesPage() {
   const manufacturers = (data?.partners ?? []).filter((p) => p.type === "MANUFACTURER");
   return (
     <>
-      <PageTitle title="Devices" subtitle="Manufacturer PCs that run the print wizard. Offline devices can only use codes already in their pool." />
+      <PageTitle title="Devices" subtitle="Manufacturer PCs that run the print wizard. Batches to print are added on Batch code pools." />
       <AdminCrud
         entity="devices"
         title="Devices"

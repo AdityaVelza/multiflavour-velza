@@ -66,13 +66,17 @@
 // - db_health / db_table_sizes / db_history_partitions views, velza_daily_maintenance().
 // - (27 Nov 2026, still v11, unreleased) partial index codes_rare_status (DAMAGED, RECALLED, OPENED, QUARANTINED): the
 //   dashboard's and Damaged list's state filters read it on both halves (lots / following packs, own-state packs).
+// v12 (1 Dec 2026):
+// - batch_plans: batches Velza Admin enters by hand for a plant (batch no, flavour, dates); the plant's operator prints
+//   them on a new print order. The version had to go up: the app does not re-run the schema on a database that is
+//   already at this version, so a v11 database would never have got the table.
 // Upgrade: an older database and a new one take the same path (the plain v10 tables are renamed, the partitioned ones
 // created, rows copied with sealed packs cleared and non-UUID event ids mapped to md5 uuids, the old tables dropped),
 // so an upgrade ends with exactly a fresh install's schema. Every row survives: codes (effective state unchanged),
 // history (same ids and times), damage reports back-filled from DAMAGED movements. The whole schema runs with a 10 s
 // lock timeout and `npm run db:migrate` no longer re-applies it to a database that is already current (`--force` does).
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 // Checks whose values changed in v2 or v3. Each is named explicitly — with the name PostgreSQL gave it in
 // v1 — so the upgrade can replace it, and is written once here for both CREATE TABLE and the upgrade.
@@ -1443,6 +1447,25 @@ CREATE TRIGGER container_items_delete BEFORE DELETE ON containers
   FOR EACH ROW EXECUTE FUNCTION container_items_on_container_delete();
 
 ${V11_SQL}
+-- ============================================================ batches entered by Velza Admin (added to v11)
+CREATE TABLE IF NOT EXISTS batch_plans (
+  id              text PRIMARY KEY,
+  batch_code      text NOT NULL CHECK (batch_code ~ '^[A-Z0-9]{6}$'),
+  flavour         text NOT NULL,
+  mfg_date        date NOT NULL,
+  expiry_date     date NOT NULL,
+  manufacturer_id text NOT NULL REFERENCES partners (partner_id) DEFERRABLE INITIALLY DEFERRED,
+  status          text NOT NULL CHECK (status IN ('AVAILABLE', 'USED')),
+  created_at      timestamptz NOT NULL,
+  created_by      text NOT NULL,
+  used_at         timestamptz,
+  print_order_id  text,
+  row_no          bigint GENERATED ALWAYS AS IDENTITY,
+  CONSTRAINT batch_plans_dates_check CHECK (expiry_date > mfg_date)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS batch_plans_code_flavour_key ON batch_plans (batch_code, flavour);
+CREATE INDEX IF NOT EXISTS batch_plans_manufacturer ON batch_plans (manufacturer_id, status);
+
 INSERT INTO schema_info (id, version) VALUES (1, ${SCHEMA_VERSION})
   ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, applied_at = now();
 `;
@@ -1461,6 +1484,7 @@ export const ALL_TABLES = [
   "codes",
   "print_orders",
   "containers",
+  "batch_plans",
   "batches",
   "batch_code_pool",
   "sessions",

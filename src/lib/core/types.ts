@@ -167,6 +167,24 @@ export interface BatchCodePoolEntry {
   usedAt: string | null;
 }
 
+export type BatchPlanStatus = "AVAILABLE" | "USED";
+
+/** A batch Velza Admin enters by hand for one plant. One batch no may be entered once per flavour. */
+export interface BatchPlan {
+  id: string;
+  code: string;
+  /** Flavour code. */
+  flavour: string;
+  mfgDate: string;
+  expiryDate: string;
+  manufacturerId: string;
+  status: BatchPlanStatus;
+  createdAt: string;
+  createdBy: string;
+  usedAt: string | null;
+  printOrderId: string | null;
+}
+
 export type BatchStatus = "ACTIVE" | "RECALLED";
 
 export interface Batch {

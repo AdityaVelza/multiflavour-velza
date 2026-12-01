@@ -1,40 +1,49 @@
 "use client";
 
-// Self sign-up for Super Stockist, Distributor and Retailer shops (design: docs/superpowers/specs/2026-11-14-self-signup-design.md).
-// A Retailer can sign in at once; a Super Stockist or Distributor waits for Velza approval.
+// Self sign-up for Super Stockist, Distributor and Retailer shops (design: docs/superpowers/specs/2026-11-14-self-signup-design.md,
+// docs/STAGE_COLUMNS_PARTNER_FLOW_DESIGN.md section 8). No GSTIN is collected. PIN is required. "Supplied by" is filled
+// automatically from state + PIN by the server and only shown. A Retailer can start at once; a Super Stockist or
+// Distributor waits for Velza approval. Sign-in uses the login the server returns (phone number per the design).
 
 import { useEffect, useState, type FormEvent } from "react";
 import { AuthShell } from "@/components/AuthShell";
-import { Button, Field, Input, Notice, Select } from "@/components/ui";
+import { FormField } from "@/components/signup/FormField";
+import { SupplierDisplay, type SupplierState } from "@/components/signup/SupplierDisplay";
+import { Button, Input, Notice, Select } from "@/components/ui";
+import { lookupSupplier, PINCODE_RE, type PartnerSignupType } from "@/lib/api/partners";
 import { INDIAN_STATES } from "@/lib/core/ids";
 import { api, errorText } from "@/lib/client";
+import { translator } from "@/lib/i18n";
+import { SIGNUP_MESSAGES, type SignupKey } from "@/lib/i18n/signup";
 import { LEGAL } from "@/lib/legal";
 
-type ShopType = "SS" | "DB" | "RETAILER";
-interface Options {
-  statesTaken: string[];
-  superStockists: { id: string; name: string; city: string; state: string }[];
-  distributors: { id: string; name: string; city: string; parentId: string | null }[];
-}
+type ShopType = PartnerSignupType;
+/** POST /api/signup response. `partnerCode` (e.g. DB-MH-014) is the new generated ID; older servers send only `id`. */
 interface Result {
+  id: string;
+  partnerCode?: string | null;
   loginId: string;
   pending: boolean;
   message: string;
 }
 
-const TYPES: { value: ShopType; label: string; hint: string }[] = [
-  { value: "RETAILER", label: "Retailer", hint: "Can sign in as soon as the account is created" },
-  { value: "DB", label: "Distributor", hint: "Velza approves the account before it can be used" },
-  { value: "SS", label: "Super Stockist", hint: "One per state; Velza approves the account before it can be used" },
+const TYPES: { value: ShopType; label: SignupKey; hint: SignupKey }[] = [
+  { value: "RETAILER", label: "typeRetailer", hint: "typeRetailerHint" },
+  { value: "DB", label: "typeDistributor", hint: "typeDistributorHint" },
+  { value: "SS", label: "typeSuperStockist", hint: "typeSuperStockistHint" },
 ];
 
-const EMPTY = { name: "", contactPerson: "", place: "", address: "", city: "", state: "", pincode: "", phone: "", email: "", parentId: "", password: "", confirm: "" };
+const EMPTY = { name: "", contactPerson: "", place: "", address: "", city: "", state: "", pincode: "", phone: "", email: "", password: "", confirm: "" };
 type Key = keyof typeof EMPTY;
 
+// Every text box, select and button: 48px touch target.
+const TOUCH = "min-h-12";
+
 export default function SignupPage() {
+  const t = translator(SIGNUP_MESSAGES);
   const [type, setType] = useState<ShopType | "">("");
   const [f, setF] = useState(EMPTY);
-  const [opts, setOpts] = useState<Options | null>(null);
+  const [lookup, setLookup] = useState<SupplierState>({ status: "idle" });
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,9 +52,29 @@ export default function SignupPage() {
   const [consent, setConsent] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
 
+  const pinOk = PINCODE_RE.test(f.pincode);
+  const needsLookup = (type === "DB" || type === "RETAILER") && !!f.state && pinOk;
+
+  // Ask the server who supplies this shop once type, state and a full PIN are known (debounced while typing).
   useEffect(() => {
-    api<Options>("/api/signup").then(setOpts, (e) => setError(errorText(e)));
-  }, []);
+    if (!needsLookup || !type) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      setLookup({ status: "loading" });
+      lookupSupplier({ state: f.state, pincode: f.pincode, type }).then(
+        (r) => live && setLookup(r.supplier ? { status: "found", supplier: r.supplier } : { status: "none" }),
+        () => live && setLookup({ status: "error" }),
+      );
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      setLookup({ status: "idle" });
+    };
+  }, [needsLookup, type, f.state, f.pincode]);
+
+  // What the read-only "Supplied by" box shows: SS are supplied by Velza; others need state + PIN first.
+  const supplier: SupplierState = type === "SS" ? { status: "velza" } : !needsLookup ? { status: "idle" } : lookup.status === "idle" ? { status: "loading" } : lookup;
 
   const set = (k: Key) => (v: string) => {
     setF((x) => ({ ...x, [k]: v }));
@@ -53,50 +82,46 @@ export default function SignupPage() {
   };
   const err = (k: Key) => errors[k] ?? null;
 
-  // Who can supply this shop: a Distributor → a Super Stockist; a Retailer → a Distributor (or, for a few, a Super Stockist).
-  const suppliers =
-    type === "DB"
-      ? (opts?.superStockists ?? []).map((s) => ({ id: s.id, label: `${s.name} — ${s.city} (Super Stockist)` }))
-      : type === "RETAILER"
-        ? [
-            ...(opts?.distributors ?? []).map((d) => ({ id: d.id, label: `${d.name} — ${d.city} (Distributor)` })),
-            ...(opts?.superStockists ?? []).map((s) => ({ id: s.id, label: `${s.name} — ${s.city} (Super Stockist)` })),
-          ]
-        : [];
-
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const required: [Key, string][] = [
-      ["name", "Shop / business name"],
-      ["contactPerson", "Your name"],
-      ["place", "Place (locality)"],
-      ["address", "Address"],
-      ["city", "City"],
-      ["state", "State"],
-      ["phone", "Phone"],
-      ...(type === "SS" ? [] : ([["parentId", "Supplied by"]] as [Key, string][])),
-      ["password", "Password"],
+    const required: [Key, SignupKey][] = [
+      ["name", "shopName"],
+      ["contactPerson", "yourName"],
+      ["place", "place"],
+      ["address", "address"],
+      ["city", "city"],
+      ["state", "state"],
+      ["pincode", "pincode"],
+      ["phone", "phone"],
+      ["password", "password"],
     ];
     const missing: Partial<Record<Key, string>> = {};
-    for (const [k, label] of required) if (!f[k].trim()) missing[k] = `${label} is required`;
-    if (f.password && f.confirm !== f.password) missing.confirm = "The two passwords are different";
+    for (const [k, label] of required) if (!f[k].trim()) missing[k] = t("isRequired", { label: t(label) });
+    if (f.pincode.trim() && !pinOk) missing.pincode = t("pincodeInvalid");
+    if (f.password && f.confirm !== f.password) missing.confirm = t("passwordsDiffer");
     const noConsent = !consent;
-    setConsentError(noConsent ? "Please tick the box to agree before creating the account" : null);
+    setConsentError(noConsent ? t("consentMissing") : null);
     if (Object.keys(missing).length || noConsent) {
       setErrors(missing);
-      setError("Please complete the fields marked in red.");
+      setError(t("fixFields"));
       const firstKey = Object.keys(missing)[0] ?? "consent";
       const first = document.querySelector<HTMLElement>(`[data-field="${firstKey}"]`);
       first?.scrollIntoView({ block: "center" });
       first?.focus({ preventScroll: true });
       return;
     }
+    if (supplier.status === "loading") {
+      setError(t("supplierStillLooking"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const { confirm: _confirm, parentId, ...rest } = f;
+      const { confirm: _confirm, ...rest } = f;
       void _confirm;
-      setDone(await api<Result>("/api/signup", { body: { ...rest, type, parentId: type === "SS" ? null : parentId } }));
+      // The server picks the supplier; parentId is still sent when one was found so the current route keeps working.
+      const parentId = supplier.status === "found" ? supplier.supplier.id : null;
+      setDone(await api<Result>("/api/signup", { body: { ...rest, type, parentId } }));
     } catch (e2) {
       setError(errorText(e2));
     } finally {
@@ -105,51 +130,85 @@ export default function SignupPage() {
   }
 
   if (done) {
+    const partnerId = done.partnerCode || done.id;
     return (
       <AuthShell>
         <div className="space-y-5" data-testid="signup-done">
-          <h1 className="text-xl font-bold tracking-tight text-foreground">{done.pending ? "Account created — waiting for approval" : "Account created"}</h1>
-          <Notice tone={done.pending ? "warn" : "ok"}>{done.message}</Notice>
-          <div className="rounded-control border border-line p-4">
-            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Your sign-in ID</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-foreground" data-testid="signup-login-id">
-              {done.loginId}
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{done.pending ? t("donePendingTitle") : t("doneTitle")}</h1>
+          <Notice tone={done.pending ? "warn" : "ok"}>
+            <p className="font-semibold" data-testid="signup-next-step">
+              {done.pending ? t("doneWaiting") : t("doneStartNow")}
+            </p>
+            {done.message && <p className="mt-1">{done.message}</p>}
+          </Notice>
+          <div className="space-y-4 rounded-control border border-line p-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("partnerId")}</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-foreground" data-testid="signup-partner-id">
+                {partnerId}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{t("partnerIdHint")}</p>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">Write it down: you sign in with this ID and the password you chose.</p>
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("signInWith")}</div>
+              <div className="mt-1 font-mono text-lg font-semibold text-foreground" data-testid="signup-login-id">
+                {done.loginId}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{t("signInHint")}</p>
+            </div>
           </div>
           <a href="/login" className="block">
-            <Button className="w-full">Go to sign in</Button>
+            <Button className={`${TOUCH} w-full`} tabIndex={-1}>
+              {t("goToSignIn")}
+            </Button>
           </a>
         </div>
       </AuthShell>
     );
   }
 
+  const text = (k: Key, label: SignupKey, opts: { required?: boolean; placeholder?: string; type?: string; autoComplete?: string; hint?: string } = {}) => (
+    <FormField id={`signup-${k}`} label={t(label)} required={opts.required} hint={opts.hint} error={err(k)}>
+      {(c) => (
+        <Input
+          {...c}
+          data-field={k}
+          className={TOUCH}
+          type={opts.type}
+          autoComplete={opts.autoComplete}
+          placeholder={opts.placeholder}
+          value={f[k]}
+          onChange={(e) => set(k)(e.target.value)}
+        />
+      )}
+    </FormField>
+  );
+
   return (
     <AuthShell wide>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground">Create an account</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">For Super Stockists, Distributors and Retailers. Fields marked * are required.</p>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{t("title")}</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">{t("intro")}</p>
         </div>
 
         {/* Not a <Field>: a <label> around buttons would name the first button after the label. */}
         <div>
           <div id="signup-type" className="mb-1.5 block text-sm font-semibold text-foreground-2">
-            I am a *
+            {t("iAmA")}
           </div>
           <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-labelledby="signup-type">
-            {TYPES.map((t) => (
+            {TYPES.map((o) => (
               <button
-                key={t.value}
+                key={o.value}
                 type="button"
                 role="radio"
-                aria-checked={type === t.value}
-                onClick={() => (setType(t.value), set("parentId")(""), set("state")(""))}
-                className={`rounded-control border p-3 text-left transition-colors ${type === t.value ? "border-foreground bg-muted" : "border-line hover:border-muted-foreground"}`}
+                aria-checked={type === o.value}
+                onClick={() => setType(o.value)}
+                className={`${TOUCH} rounded-control border p-3 text-left transition-colors ${type === o.value ? "border-foreground bg-muted" : "border-line hover:border-muted-foreground"}`}
               >
-                <div className="text-sm font-semibold text-foreground">{t.label}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">{t.hint}</div>
+                <div className="text-sm font-semibold text-foreground">{t(o.label)}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">{t(o.hint)}</div>
               </button>
             ))}
           </div>
@@ -158,62 +217,47 @@ export default function SignupPage() {
         {type && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Shop / business name *" error={err("name")}>
-                <Input aria-label="Shop / business name" data-field="name" value={f.name} onChange={(e) => set("name")(e.target.value)} />
-              </Field>
-              <Field label="Your name *" error={err("contactPerson")}>
-                <Input aria-label="Your name" data-field="contactPerson" autoComplete="name" value={f.contactPerson} onChange={(e) => set("contactPerson")(e.target.value)} />
-              </Field>
-              <Field label="Place (locality) *" error={err("place")}>
-                <Input aria-label="Place" data-field="place" value={f.place} onChange={(e) => set("place")(e.target.value)} placeholder="e.g. FC Road" />
-              </Field>
-              <Field label="Address *" error={err("address")}>
-                <Input aria-label="Address" data-field="address" autoComplete="street-address" value={f.address} onChange={(e) => set("address")(e.target.value)} placeholder="Shop / building, street" />
-              </Field>
-              <Field label="City *" error={err("city")}>
-                <Input aria-label="City" data-field="city" value={f.city} onChange={(e) => set("city")(e.target.value)} />
-              </Field>
-              <Field label="State *" error={err("state")} hint={type === "SS" ? "One Super Stockist per state — states that already have one can't be picked" : undefined}>
-                <Select aria-label="State" data-field="state" value={f.state} onChange={(e) => set("state")(e.target.value)}>
-                  <option value="">Choose…</option>
-                  {INDIAN_STATES.map((s) => {
-                    const taken = type === "SS" && !!opts?.statesTaken.includes(s);
-                    return (
-                      <option key={s} value={s} disabled={taken}>
+              {text("name", "shopName", { required: true })}
+              {text("contactPerson", "yourName", { required: true, autoComplete: "name" })}
+              {text("place", "place", { required: true, placeholder: t("placePlaceholder") })}
+              {text("address", "address", { required: true, autoComplete: "street-address", placeholder: t("addressPlaceholder") })}
+              {text("city", "city", { required: true })}
+              <FormField id="signup-state" label={t("state")} required error={err("state")}>
+                {(c) => (
+                  <Select {...c} data-field="state" className={`${TOUCH} w-full`} value={f.state} onChange={(e) => set("state")(e.target.value)}>
+                    <option value="">{t("choose")}</option>
+                    {INDIAN_STATES.map((s) => (
+                      <option key={s} value={s}>
                         {s}
-                        {taken ? " — has a Super Stockist" : ""}
-                      </option>
-                    );
-                  })}
-                </Select>
-              </Field>
-              <Field label="PIN code">
-                <Input aria-label="PIN code" inputMode="numeric" value={f.pincode} onChange={(e) => set("pincode")(e.target.value)} placeholder="6 digits (optional)" />
-              </Field>
-              <Field label="Phone *" error={err("phone")}>
-                <Input aria-label="Phone" data-field="phone" type="tel" autoComplete="tel" value={f.phone} onChange={(e) => set("phone")(e.target.value)} placeholder="+91 98765 43210" />
-              </Field>
-              <Field label="Email">
-                <Input aria-label="Email" type="email" autoComplete="email" value={f.email} onChange={(e) => set("email")(e.target.value)} placeholder="optional" />
-              </Field>
-              {type !== "SS" && (
-                <Field label="Supplied by *" error={err("parentId")} hint={type === "DB" ? "Your Super Stockist" : "Your Distributor (or your Super Stockist, if it supplies you directly)"}>
-                  <Select aria-label="Supplied by" data-field="parentId" value={f.parentId} onChange={(e) => set("parentId")(e.target.value)}>
-                    <option value="">Choose…</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
                       </option>
                     ))}
                   </Select>
-                </Field>
-              )}
-              <Field label="Password *" error={err("password")} hint="At least 8 characters, letters and digits">
-                <Input aria-label="Password" data-field="password" type="password" autoComplete="new-password" value={f.password} onChange={(e) => set("password")(e.target.value)} />
-              </Field>
-              <Field label="Repeat password *" error={err("confirm")}>
-                <Input aria-label="Repeat password" data-field="confirm" type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => set("confirm")(e.target.value)} />
-              </Field>
+                )}
+              </FormField>
+              <FormField id="signup-pincode" label={t("pincode")} required error={err("pincode")}>
+                {(c) => (
+                  <Input
+                    {...c}
+                    data-field="pincode"
+                    className={TOUCH}
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    placeholder={t("pincodePlaceholder")}
+                    value={f.pincode}
+                    onChange={(e) => set("pincode")(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onBlur={() => {
+                      if (f.pincode && !PINCODE_RE.test(f.pincode)) setErrors((m) => ({ ...m, pincode: t("pincodeInvalid") }));
+                    }}
+                  />
+                )}
+              </FormField>
+              <SupplierDisplay state={supplier} />
+              {text("phone", "phone", { required: true, type: "tel", autoComplete: "tel", placeholder: "+91 98765 43210" })}
+              {text("email", "email", { type: "email", autoComplete: "email", placeholder: t("emailPlaceholder") })}
+              {text("password", "password", { required: true, type: "password", autoComplete: "new-password", hint: t("passwordHint") })}
+              {text("confirm", "confirm", { required: true, type: "password", autoComplete: "new-password" })}
             </div>
             <div className="space-y-2 rounded-control border border-line bg-surface-2 p-4 text-sm">
               <p className="text-muted-foreground">
@@ -224,7 +268,7 @@ export default function SignupPage() {
                 </a>
                 .
               </p>
-              <label className="flex items-start gap-3 font-medium text-foreground">
+              <label className="flex min-h-12 items-start gap-3 font-medium text-foreground">
                 <input
                   type="checkbox"
                   data-field="consent"
@@ -235,7 +279,7 @@ export default function SignupPage() {
                   }}
                   aria-invalid={consentError ? true : undefined}
                   aria-describedby={consentError ? "consent-error" : undefined}
-                  className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                  className="mt-0.5 h-6 w-6 shrink-0 accent-primary"
                 />
                 <span>
                   I agree to the{" "}
@@ -252,16 +296,16 @@ export default function SignupPage() {
               )}
             </div>
             {error && <Notice tone="error">{error}</Notice>}
-            <Button type="submit" className="w-full" loading={busy} disabled={busy}>
-              {busy ? "Creating account…" : "Create account"}
+            <Button type="submit" className={`${TOUCH} w-full`} loading={busy} disabled={busy}>
+              {busy ? t("creating") : t("create")}
             </Button>
           </>
         )}
         {!type && error && <Notice tone="error">{error}</Notice>}
         <p className="text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <a href="/login" className="font-semibold text-foreground underline underline-offset-2">
-            Sign in
+          {t("haveAccount")}{" "}
+          <a href="/login" className="inline-flex min-h-12 items-center font-semibold text-foreground underline underline-offset-2">
+            {t("signIn")}
           </a>
         </p>
       </form>

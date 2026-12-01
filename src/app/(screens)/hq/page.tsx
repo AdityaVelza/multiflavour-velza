@@ -105,24 +105,44 @@ export default function DashboardPage() {
       </Reveal>
 
       <Reveal className={cx(ROW, "lg:grid-cols-12")}>
-        <RevealItem className={cx("min-w-0", CHART_SPAN[0])}>
+        {/* Left column: the bar chart and the counts table, together about as tall as Pack status mix (no empty space). */}
+        <RevealItem className={cx("flex min-w-0 flex-col gap-4 lg:gap-6", CHART_SPAN[0])}>
           <Card
             title="Lots by status"
             icon={IconClipboardList}
-            className="h-full"
             actions={<span className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-xs font-medium text-muted-foreground tabular">Total: {d.totals.lots.toLocaleString()}</span>}
           >
             {lotBars.length ? <BarChart data={lotBars} label="Lots by status" /> : <Empty>No lots yet</Empty>}
           </Card>
+          <Card title="Counts by status" icon={IconClipboardList} className="flex flex-1 flex-col">
+            <Table head={["Status", "Lots", "Packs"]} align={["left", "right", "right"]}>
+              {presentStatuses.map((s) => (
+                <tr key={s}>
+                  <Td>
+                    <StatusBadge status={s} />
+                  </Td>
+                  <Td className="text-right font-mono">{(d.lotCounts[s] ?? 0).toLocaleString()}</Td>
+                  <Td className="text-right font-mono">{(d.packCounts[s] ?? 0).toLocaleString()}</Td>
+                </tr>
+              ))}
+            </Table>
+            <p className="mt-4 rounded-xl border border-line bg-surface-2 p-3 text-[0.6875rem] leading-relaxed text-muted-foreground">
+              Cases and trays include opened ones; loose packs are the packs of opened cases and trays still there. Stock by location counts released stock only: recalled, damaged, quarantined and not-yet-verified units are shown apart.
+            </p>
+          </Card>
         </RevealItem>
-        <RevealItem className={cx("min-w-0", CHART_SPAN[1])}>
-          <Card title="Pack status mix" icon={IconPackageOpen} className="h-full">
+        {/* Right column: Pack status mix, then Alerts by type, so both columns end at about the same height. */}
+        <RevealItem className={cx("flex min-w-0 flex-col gap-4 lg:gap-6", CHART_SPAN[1])}>
+          <Card title="Pack status mix" icon={IconPackageOpen}>
             {packMix.length ? <DonutChart data={packMix} label="Packs by status" centerLabel="Packs" /> : <Empty>No packs yet</Empty>}
+          </Card>
+          <Card title="Alerts by type" icon={IconTriangleAlert} className="flex-1">
+            <MeterList data={alertMeters} label="Alerts by type" />
           </Card>
         </RevealItem>
       </Reveal>
 
-      <Reveal className={cx(ROW, "md:grid-cols-2 xl:grid-cols-3")}>
+      <Reveal className={ROW}>
         <RevealItem className="min-w-0">
           <Card
             title="Recent alerts"
@@ -155,29 +175,6 @@ export default function DashboardPage() {
                 <Empty>No alerts</Empty>
               </div>
             )}
-          </Card>
-        </RevealItem>
-        <RevealItem className="min-w-0">
-          <Card title="Alerts by type" icon={IconTriangleAlert} className="h-full">
-            <MeterList data={alertMeters} label="Alerts by type" />
-          </Card>
-        </RevealItem>
-        <RevealItem className="min-w-0 md:col-span-2 xl:col-span-1">
-          <Card title="Counts by status" icon={IconClipboardList} className="flex h-full flex-col">
-            <Table head={["Status", "Lots", "Packs"]} align={["left", "right", "right"]}>
-              {presentStatuses.map((s) => (
-                <tr key={s}>
-                  <Td>
-                    <StatusBadge status={s} />
-                  </Td>
-                  <Td className="text-right font-mono">{(d.lotCounts[s] ?? 0).toLocaleString()}</Td>
-                  <Td className="text-right font-mono">{(d.packCounts[s] ?? 0).toLocaleString()}</Td>
-                </tr>
-              ))}
-            </Table>
-            <p className="mt-4 rounded-xl border border-line bg-surface-2 p-3 text-[0.6875rem] leading-relaxed text-muted-foreground xl:mt-auto">
-              Cases and trays include opened ones; loose packs are the packs of opened cases and trays still there. Stock by location counts released stock only: recalled, damaged, quarantined and not-yet-verified units are shown apart.
-            </p>
           </Card>
         </RevealItem>
       </Reveal>

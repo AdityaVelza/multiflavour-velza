@@ -7,7 +7,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/sessionCookie";
 import { signInRequired } from "@/lib/signInMode";
 
-const PUBLIC_PAGES = new Set(["/signup", "/privacy", "/cookies", "/terms"]);
+// /check: the public product check Velza field staff use (they have no sign-in).
+const PUBLIC_PAGES = new Set(["/signup", "/privacy", "/cookies", "/terms", "/check"]);
 
 export function proxy(req: NextRequest) {
   const isLogin = req.nextUrl.pathname === "/login";
